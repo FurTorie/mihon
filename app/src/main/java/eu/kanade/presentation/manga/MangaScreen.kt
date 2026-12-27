@@ -395,6 +395,13 @@ private fun MangaScreenSmallImpl(
                         contentType = MangaScreenItem.ACTION_ROW,
                     ) {
                         Column {
+                            if (state.manga.favorite) {
+                                ReadingStatusPicker(
+                                    status = state.readingStatus,
+                                    onSelect = onReadingStatusSelected,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
                             MangaActionRow(
                                 favorite = state.manga.favorite,
                                 trackingCount = state.trackingCount,
@@ -407,13 +414,6 @@ private fun MangaScreenSmallImpl(
                                 onEditIntervalClicked = onEditIntervalClicked,
                                 onEditCategory = onEditCategoryClicked,
                             )
-                            if (state.manga.favorite) {
-                                ReadingStatusPicker(
-                                    status = state.readingStatus,
-                                    onSelect = onReadingStatusSelected,
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                )
-                            }
                         }
                     }
 
@@ -624,6 +624,13 @@ fun MangaScreenLargeImpl(
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,
                         )
+                        if (state.manga.favorite) {
+                            ReadingStatusPicker(
+                                status = state.readingStatus,
+                                onSelect = onReadingStatusSelected,
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
+                        }
                         MangaActionRow(
                             favorite = state.manga.favorite,
                             trackingCount = state.trackingCount,
@@ -636,13 +643,6 @@ fun MangaScreenLargeImpl(
                             onEditIntervalClicked = onEditIntervalClicked,
                             onEditCategory = onEditCategoryClicked,
                         )
-                        if (state.manga.favorite) {
-                            ReadingStatusPicker(
-                                status = state.readingStatus,
-                                onSelect = onReadingStatusSelected,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
-                        }
                         ExpandableMangaDescription(
                             defaultExpandState = true,
                             description = state.manga.description,

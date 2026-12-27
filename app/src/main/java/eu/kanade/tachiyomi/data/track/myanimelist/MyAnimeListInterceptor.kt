@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import eu.kanade.tachiyomi.network.parseAs
 import kotlinx.serialization.json.Json
 import okhttp3.Interceptor
+import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 
@@ -29,14 +30,22 @@ class MyAnimeListInterceptor(
             throw IOException("MAL: User is not authenticated")
         }
 
-        // Add the authorization header to the original request
-        val authRequest = originalRequest.newBuilder()
-            .addHeader("Authorization", "Bearer ${oauth!!.accessToken}")
+        val accessToken = oauth!!.accessToken
+        val response = chain.proceed(authorize(originalRequest, accessToken))
+        if (response.code != 401) return response
+
+        // MyAnimeList can turn a token down before the date it gave for it
+        response.close()
+        val renewed = refreshToken(chain, rejectedToken = accessToken)
+        return chain.proceed(authorize(originalRequest, renewed.accessToken))
+    }
+
+    private fun authorize(request: Request, accessToken: String): Request {
+        return request.newBuilder()
+            .addHeader("Authorization", "Bearer $accessToken")
             // TODO(antsy): Add back custom user agent when they stop blocking us for no apparent reason
             // .header("User-Agent", "Mihon v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
             .build()
-
-        return chain.proceed(authRequest)
     }
 
     /**
@@ -48,9 +57,9 @@ class MyAnimeListInterceptor(
         myanimelist.saveOAuth(oauth)
     }
 
-    private fun refreshToken(chain: Interceptor.Chain): MALOAuth = synchronized(this) {
+    private fun refreshToken(chain: Interceptor.Chain, rejectedToken: String? = null): MALOAuth = synchronized(this) {
         if (tokenExpired) throw MALTokenExpired()
-        oauth?.takeUnless { it.isExpired() }?.let { return@synchronized it }
+        oauth?.takeUnless { it.isExpired() || it.accessToken == rejectedToken }?.let { return@synchronized it }
 
         val response = try {
             chain.proceed(MyAnimeListApi.refreshTokenRequest(oauth!!))

@@ -81,7 +81,8 @@ fun ReadingStatusPicker(
     Box(modifier = modifier) {
         AssistChip(
             onClick = { expanded = true },
-            label = { Text(stringResource(status.label)) },
+            // Named, since the page also tells whether the series itself is ongoing
+            label = { Text(stringResource(MR.strings.reading_status_label, stringResource(status.label))) },
             leadingIcon = { StatusDot(status) },
             trailingIcon = {
                 Icon(
