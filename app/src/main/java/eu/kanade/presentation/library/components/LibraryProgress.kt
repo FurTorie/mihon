@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.library.LibraryItem
@@ -50,14 +51,12 @@ internal fun ReadingProgressCounter(
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (progress.isOnMyAnimeList) {
-            Image(
-                painter = painterResource(R.drawable.brand_myanimelist),
-                contentDescription = "MyAnimeList",
+        if (progress.source != null) {
+            SourceIcon(
+                source = progress.source,
                 modifier = Modifier
                     .padding(end = 4.dp)
-                    .size(14.dp)
-                    .clip(MaterialTheme.shapes.extraSmall),
+                    .size(14.dp),
             )
         }
         Text(
@@ -81,6 +80,20 @@ internal fun ReadingProgressCounter(
             )
         }
     }
+}
+
+/**
+ * Marks an entry linked to a title on MyAnimeList.
+ */
+@Composable
+internal fun MyAnimeListIcon(modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(R.drawable.brand_myanimelist),
+        contentDescription = "MyAnimeList",
+        modifier = modifier
+            .size(20.dp)
+            .clip(MaterialTheme.shapes.extraSmall),
+    )
 }
 
 /**

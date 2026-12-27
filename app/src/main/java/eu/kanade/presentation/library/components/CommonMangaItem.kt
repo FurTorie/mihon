@@ -320,6 +320,13 @@ private fun MangaGridCover(
                     .padding(4.dp)
                     .align(Alignment.TopEnd),
             )
+            if (progress.isOnMyAnimeList) {
+                MyAnimeListIcon(
+                    modifier = Modifier
+                        .padding(4.dp)
+                        .align(Alignment.TopStart),
+                )
+            }
         }
         // Below the counter, which can span most of a narrow cover
         val badgesTop = if (progress != null) CounterSpace else 0.dp
@@ -452,7 +459,10 @@ fun MangaListItem(
             )
             if (progress != null) ReadingProgressBar(progress)
         }
-        if (progress != null) ReadingProgressCounter(progress, modifier = Modifier.padding(end = 4.dp))
+        if (progress != null) {
+            if (progress.isOnMyAnimeList) MyAnimeListIcon(modifier = Modifier.padding(end = 4.dp))
+            ReadingProgressCounter(progress, modifier = Modifier.padding(end = 4.dp))
+        }
         BadgeGroup(content = badge)
         if (onClickContinueReading != null) {
             ContinueReadingButton(

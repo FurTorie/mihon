@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.library
 
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.source.model.Source
 
 data class LibraryItem(
     val libraryManga: LibraryManga,
@@ -26,6 +27,7 @@ data class LibraryItem(
         val read: Long,
         val total: Long,
         val isOnMyAnimeList: Boolean = false,
+        val source: Source? = null,
     ) {
         val unread: Long = total - read
         val fraction: Float = if (total > 0) read.toFloat() / total else 0f

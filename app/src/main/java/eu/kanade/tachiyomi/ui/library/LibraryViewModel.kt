@@ -79,6 +79,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.model.applyFilter
+import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracksPerManga
@@ -87,6 +88,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
+import tachiyomi.domain.source.model.Source as DomainSource
 
 @Inject
 @ViewModelKey
@@ -503,6 +505,13 @@ class LibraryViewModel(
                             read = manga.readCount,
                             total = manga.totalChapters,
                             isOnMyAnimeList = manga.id in myAnimeListMangaIds,
+                            source = DomainSource(
+                                id = source.id,
+                                lang = source.legacyLang,
+                                name = source.name,
+                                supportsLatest = false,
+                                isStub = source is StubSource,
+                            ),
                         )
                             .takeIf { preferences.readingProgress && it.total > 0 },
                     ),
