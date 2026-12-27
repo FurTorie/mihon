@@ -212,8 +212,9 @@ ORDER BY state_chapter_next_update ASC;
 
 resetViewerFlags:
 UPDATE manga
-SET user_reader_flags = 0
-WHERE user_reader_flags != 0;
+-- The high bits hold the reading status
+SET user_reader_flags = user_reader_flags & :keepMask
+WHERE user_reader_flags & :keepMask != user_reader_flags;
 
 getSourceIdsWithNonLibraryManga:
 SELECT source_id, count(*) AS manga_count

@@ -35,6 +35,8 @@ class TrackSearch : Track {
 
     override lateinit var tracking_url: String
 
+    var alternative_titles: List<String> = emptyList()
+
     var authors: List<String> = emptyList()
 
     var artists: List<String> = emptyList()

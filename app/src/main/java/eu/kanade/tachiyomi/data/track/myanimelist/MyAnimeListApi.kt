@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALManga
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALSearchResult
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALUser
+import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALUserList
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.HttpException
@@ -193,6 +194,30 @@ class MyAnimeListApi(
         }
     }
 
+    /**
+     * The whole list of the user, by manga id. Only the status, score and progress of the tracks are set.
+     */
+    suspend fun getList(): Map<Long, Track> = withContext(Dispatchers.IO) {
+        val tracks = mutableMapOf<Long, Track>()
+        do {
+            val url = "$BASE_API_URL/users/@me/mangalist".toUri().buildUpon()
+                .appendQueryParameter("fields", "list_status")
+                .appendQueryParameter("nsfw", "true")
+                .appendQueryParameter("limit", USER_LIST_PAGE_SIZE.toString())
+                .appendQueryParameter("offset", tracks.size.toString())
+                .build()
+            val page = with(json) {
+                authClient.newCall(GET(url.toString()))
+                    .awaitSuccess()
+                    .parseAs<MALUserList>()
+            }
+            page.data.forEach { (node, listStatus) ->
+                tracks[node.id] = parseMangaItem(listStatus, Track.create(trackerId))
+            }
+        } while (page.data.isNotEmpty() && !page.paging.next.isNullOrBlank())
+        tracks
+    }
+
     private suspend fun getListPage(offset: Int): MALSearchResult {
         return withContext(Dispatchers.IO) {
             val urlBuilder = "$BASE_API_URL/users/@me/mangalist".toUri().buildUpon()
@@ -237,6 +262,10 @@ class MyAnimeListApi(
             publishing_status = searchItem.status.replace("_", " ")
             publishing_type = searchItem.mediaType.replace("_", " ")
             start_date = searchItem.startDate ?: ""
+            alternative_titles = searchItem.alternativeTitles
+                ?.let { it.synonyms + it.english + it.japanese }
+                .orEmpty()
+                .filter(String::isNotBlank)
             artists = searchItem.authors
                 .filter { authorNode -> authorNode.role == "Art" }
                 .mapNotNull { authorNode -> authorNode.node.getFullName() }
@@ -268,9 +297,11 @@ class MyAnimeListApi(
         private const val BASE_API_URL = "https://api.myanimelist.net/v2"
 
         private const val SEARCH_FIELDS =
-            "id,title,synopsis,num_chapters,mean,main_picture,status,media_type,start_date,authors{first_name,last_name}"
+            "id,title,synopsis,num_chapters,mean,main_picture,status,media_type,start_date," +
+                "authors{first_name,last_name},alternative_titles"
 
         private const val LIST_PAGINATION_AMOUNT = 250
+        private const val USER_LIST_PAGE_SIZE = 1000
 
         private var codeVerifier: String = ""
 

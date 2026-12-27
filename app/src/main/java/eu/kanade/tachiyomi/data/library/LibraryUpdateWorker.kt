@@ -48,6 +48,7 @@ import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import mihon.feature.readingstatus.SetReadingStatus
 import mihon.sync.SyncPreferences
 import mihon.sync.job.SyncJob
 import tachiyomi.core.common.i18n.stringResource
@@ -108,6 +109,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
     @Inject private lateinit var syncPreferences: SyncPreferences
 
+    @Inject private lateinit var setReadingStatus: SetReadingStatus
+
     @Inject private lateinit var timeZoneContext: TimeZoneContext
 
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
@@ -139,6 +142,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         return withContext(Dispatchers.IO) {
             try {
                 updateChapterList()
+                setReadingStatus.refreshFromMyAnimeList(force = true)
                 Result.success()
             } catch (e: Exception) {
                 if (e is CancellationException) {

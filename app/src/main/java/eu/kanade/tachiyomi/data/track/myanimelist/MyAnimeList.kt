@@ -131,6 +131,17 @@ class MyAnimeList(
         return api.search(query)
     }
 
+    /** The user's list, by manga id. */
+    suspend fun getList(): Map<Long, ListEntry> = api.getList().mapValues { (_, track) ->
+        ListEntry(status = track.status, score = track.score, lastChapterRead = track.last_chapter_read)
+    }
+
+    data class ListEntry(
+        val status: Long,
+        val score: Double,
+        val lastChapterRead: Double,
+    )
+
     override suspend fun refresh(track: Track): Track {
         return api.findListItem(track) ?: add(track)
     }

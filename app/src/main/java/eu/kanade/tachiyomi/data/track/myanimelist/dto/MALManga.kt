@@ -19,6 +19,17 @@ data class MALManga(
     @SerialName("start_date")
     val startDate: String?,
     val authors: List<MALAuthorNode> = emptyList(),
+    @SerialName("alternative_titles")
+    val alternativeTitles: MALAlternativeTitles? = null,
+)
+
+@Serializable
+data class MALAlternativeTitles(
+    val synonyms: List<String> = emptyList(),
+    @SerialName("en")
+    val english: String = "",
+    @SerialName("ja")
+    val japanese: String = "",
 )
 
 @Serializable

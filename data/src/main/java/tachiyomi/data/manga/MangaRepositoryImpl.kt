@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import logcat.LogPriority
+import mihon.domain.readingstatus.model.ReadingStatus
 import tachiyomi.core.common.util.lang.toLong
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
@@ -116,7 +117,7 @@ class MangaRepositoryImpl(
 
     override suspend fun resetViewerFlags(): Boolean {
         return try {
-            database.mangaQueries.resetViewerFlags()
+            database.mangaQueries.resetViewerFlags(ReadingStatus.MASK)
             true
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)

@@ -10,6 +10,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonObject
+import mihon.domain.readingstatus.model.ReadingStatus
 import mihon.domain.sync.SyncMergePolicy
 import mihon.domain.sync.SyncMergePolicy.ChapterSet
 import mihon.domain.sync.SyncMergePolicy.ChapterState
@@ -193,7 +194,7 @@ class SyncRepositoryImpl(
             stats = details.stats,
             updateStrategy = details.updateStrategy,
             initialized = dbManga.initialized || incoming.initialized,
-            viewerFlags = SyncMergePolicy.resolveChoice(base?.viewerFlags, dbManga.viewerFlags, incoming.viewerFlags),
+            viewerFlags = mergeViewerFlags(base?.viewerFlags, dbManga.viewerFlags, incoming.viewerFlags),
             chapterFlags = SyncMergePolicy.resolveChoice(
                 base = base?.chapterFlags,
                 local = dbManga.chapterFlags,
@@ -242,6 +243,12 @@ class SyncRepositoryImpl(
             favoriteChangedAt = SyncMergePolicy.newestTimestamp(localChangedAt, entry.favoriteChangedAt) ?: 0L,
         )
         return manga
+    }
+
+    /** The reading status shares the flags with the reader's settings, but they are chosen apart. */
+    private fun mergeViewerFlags(base: Long?, local: Long, incoming: Long): Long {
+        fun resolve(mask: Long) = SyncMergePolicy.resolveChoice(base?.and(mask), local and mask, incoming and mask)
+        return resolve(ReadingStatus.MASK) or resolve(ReadingStatus.MASK.inv())
     }
 
     private suspend fun mergeCategories(manga: Manga, incoming: List<Long>?, base: SyncedChoices?) {
