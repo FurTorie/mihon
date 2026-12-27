@@ -25,6 +25,7 @@ data class LibraryItem(
     data class Progress(
         val read: Long,
         val total: Long,
+        val isOnMyAnimeList: Boolean = false,
     ) {
         val unread: Long = total - read
         val fraction: Float = if (total > 0) read.toFloat() / total else 0f

@@ -6,11 +6,13 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.track.model.toDbTrack
+import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import logcat.LogPriority
+import mihon.core.common.extensions.toInstantOrNull
 import mihon.domain.readingstatus.model.ReadingStatus
 import mihon.domain.readingstatus.model.chosenReadingStatus
 import mihon.sync.job.SyncJob
@@ -24,6 +26,7 @@ import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.UpsertTrack
 import tachiyomi.domain.track.model.Track
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
 
@@ -40,6 +43,8 @@ class SetReadingStatus(
     private val getTracks: GetTracks,
     private val upsertTrack: UpsertTrack,
     private val trackerManager: TrackerManager,
+    private val adoptRemoteProgress: AdoptRemoteProgress,
+    private val trackPreferences: TrackPreferences,
 ) {
 
     enum class Result {
@@ -111,6 +116,8 @@ class SetReadingStatus(
 
             val tracks = favorites.mapNotNull { findTrack(it.id) }
             if (tracks.isNotEmpty()) {
+                val checkedAt = trackPreferences.myAnimeListCheckedAt.get().toInstantOrNull()
+                val now = Clock.System.now()
                 val list = myAnimeList.getList()
                 tracks.forEach { track ->
                     val entry = list[track.remoteId] ?: return@forEach
@@ -119,9 +126,12 @@ class SetReadingStatus(
                         score = entry.score,
                         lastChapterRead = entry.lastChapterRead,
                     )
+                    // Before the track, whose progress is what tells the next check where this one got to
+                    adoptRemoteProgress.await(track.mangaId, track.lastChapterRead, entry.lastChapterRead, checkedAt)
                     // Even an unchanged track may have a status this entry never took
                     upsertTrack.await(updated)
                 }
+                trackPreferences.myAnimeListCheckedAt.set(now.toEpochMilliseconds())
             }
             lastRefresh = TimeSource.Monotonic.markNow()
         } catch (e: CancellationException) {
@@ -148,6 +158,7 @@ class SetReadingStatus(
             }
             // Its progress may be ahead of what this device knows, and an update sends that along
             val remoteTrack = myAnimeList.refresh(track.toDbTrack())
+            adoptRemoteProgress.await(mangaId, track.lastChapterRead, remoteTrack.last_chapter_read)
             // Reports a failure itself, and only stores the track once MyAnimeList has it
             myAnimeList.setRemoteStatus(remoteTrack, status.myAnimeListId)
             val isStored = findTrack(mangaId)?.status == status.myAnimeListId
@@ -164,7 +175,9 @@ class SetReadingStatus(
         val manga = getManga.await(mangaId) ?: return null
         val match = findMatch(manga) ?: return null
         myAnimeList.register(match, mangaId)
-        return findTrack(mangaId)
+        return findTrack(mangaId)?.also {
+            adoptRemoteProgress.await(mangaId, knownProgress = 0.0, remoteProgress = it.lastChapterRead)
+        }
     }
 
     private suspend fun findMatch(manga: Manga) = manga.trackers[MangaTracker.MyAnimeList]
@@ -178,7 +191,7 @@ class SetReadingStatus(
         getTracks.await(mangaId).find { it.trackerId == myAnimeList.id }
 
     private companion object {
-        val REFRESH_INTERVAL = 15.minutes
+        val REFRESH_INTERVAL = 2.minutes
     }
 }
 

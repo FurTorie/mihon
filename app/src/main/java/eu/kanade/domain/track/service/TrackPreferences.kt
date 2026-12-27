@@ -46,6 +46,12 @@ class TrackPreferences(
 
     fun trackToken(tracker: Tracker) = preferenceStore.getString(Preference.privateKey("track_token_${tracker.id}"), "")
 
+    /** When MyAnimeList was last asked what changed on the user's list. */
+    val myAnimeListCheckedAt: Preference<Long> = preferenceStore.getLong(
+        Preference.appStateKey("my_anime_list_checked_at"),
+        0L,
+    )
+
     val anilistScoreType: Preference<String> = preferenceStore.getString("anilist_score_type", Anilist.POINT_10)
 
     val kitsuScoreType: Preference<String> = preferenceStore.getString("kitsu_score_type", Kitsu.RATING_ADVANCED)

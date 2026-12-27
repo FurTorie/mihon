@@ -5,10 +5,12 @@ import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
+import mihon.feature.readingstatus.AdoptRemoteProgress
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.UpsertTrack
 
@@ -18,6 +20,7 @@ class RefreshTracks(
     private val trackerManager: TrackerManager,
     private val upsertTrack: UpsertTrack,
     private val syncChapterProgressWithTrack: SyncChapterProgressWithTrack,
+    private val adoptRemoteProgress: AdoptRemoteProgress,
 ) {
 
     /**
@@ -34,6 +37,9 @@ class RefreshTracks(
                     async(Dispatchers.IO) {
                         return@async try {
                             val updatedTrack = service!!.refresh(track.toDbTrack()).toDomainTrack()!!
+                            if (service is MyAnimeList) {
+                                adoptRemoteProgress.await(mangaId, track.lastChapterRead, updatedTrack.lastChapterRead)
+                            }
                             upsertTrack.await(updatedTrack)
                             syncChapterProgressWithTrack.await(mangaId, updatedTrack, service)
                             null

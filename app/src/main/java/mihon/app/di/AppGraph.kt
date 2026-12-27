@@ -44,6 +44,7 @@ import mihon.core.metro.IsDebugBuild
 import mihon.data.cache.ChapterCache
 import mihon.domain.extension.interactor.GetExtensionStoreCountAsFlow
 import mihon.domain.extension.repository.ExtensionStoreRepository
+import mihon.feature.readingstatus.SetReadingStatus
 import mihon.sync.SyncHistory
 import mihon.sync.SyncPreferences
 import mihon.sync.SyncScheduler
@@ -104,6 +105,7 @@ interface AppGraph : ViewModelGraph {
     val googleDriveAuth: GoogleDriveAuth
     val syncHistory: SyncHistory
     val syncUsage: SyncUsage
+    val setReadingStatus: SetReadingStatus
 
     val crashLogUtil: CrashLogUtil
 

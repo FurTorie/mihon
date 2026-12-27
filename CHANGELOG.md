@@ -47,6 +47,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Show the reading progress on library entries: chapters read and released, how many are left, and a bar (Library → Display → Reading progress) ([@FurTorie](https://github.com/FurTorie))
 - Add an option to the library menu that checks every entry for new chapters, including those smart update skips ([@FurTorie](https://github.com/FurTorie))
 - Give each entry a reading status, filter the library by it, and keep it in step with MyAnimeList ([@FurTorie](https://github.com/FurTorie))
+- Mark chapters as read when MyAnimeList says they were read in another app, and show which library entries are linked to it ([@FurTorie](https://github.com/FurTorie))
 
 ### Changed
 - Use a new decoder for images Android can't decode itself, like AVIF, JPEG XL and HEIF, and support JPEG 2000 images ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3786](https://github.com/mihonapp/mihon/pull/3786))

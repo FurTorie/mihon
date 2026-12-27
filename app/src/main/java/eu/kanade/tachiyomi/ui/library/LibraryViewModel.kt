@@ -115,10 +115,6 @@ class LibraryViewModel(
     private val setReadingStatus: SetReadingStatus,
 ) : ViewModel() {
 
-    init {
-        appScope.launch(Dispatchers.IO) { setReadingStatus.refreshFromMyAnimeList() }
-    }
-
     private val subscriberGate = SubscriberGate()
 
     private val searchQuery = MutableStateFlow<String?>(null)
@@ -410,6 +406,19 @@ class LibraryViewModel(
         }
     }
 
+    /** The entries linked to a title on MyAnimeList, while an account is. */
+    private fun getMyAnimeListMangaIds(): Flow<Set<Long>> {
+        val myAnimeList = trackerManager.myAnimeList
+        return myAnimeList.isLoggedInFlow
+            .flatMapLatest { isLoggedIn ->
+                if (!isLoggedIn) return@flatMapLatest flowOf(emptySet())
+                getTracksPerManga.subscribe().map { tracks ->
+                    tracks.filterValues { it.fastAny { track -> track.trackerId == myAnimeList.id } }.keys
+                }
+            }
+            .distinctUntilChanged()
+    }
+
     private fun getLibraryItemPreferencesFlow(): Flow<ItemPreferences> {
         return combine(
             libraryPreferences.downloadBadge.changes(),
@@ -452,7 +461,8 @@ class LibraryViewModel(
             getLibraryManga.subscribe(),
             getLibraryItemPreferencesFlow(),
             downloadCache.changes.pausedWhileUnsubscribed(),
-        ) { libraryManga, preferences, _ ->
+            getMyAnimeListMangaIds(),
+        ) { libraryManga, preferences, _, myAnimeListMangaIds ->
             val sources = libraryManga
                 .mapTo(mutableSetOf()) { it.manga.source }
                 .associateWith { sourceManager.getOrStub(it) }
@@ -489,7 +499,11 @@ class LibraryViewModel(
                         } else {
                             ""
                         },
-                        progress = LibraryItem.Progress(read = manga.readCount, total = manga.totalChapters)
+                        progress = LibraryItem.Progress(
+                            read = manga.readCount,
+                            total = manga.totalChapters,
+                            isOnMyAnimeList = manga.id in myAnimeListMangaIds,
+                        )
                             .takeIf { preferences.readingProgress && it.total > 0 },
                     ),
                 )
