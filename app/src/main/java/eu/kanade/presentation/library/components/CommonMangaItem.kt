@@ -147,7 +147,6 @@ private fun BoxScope.CoverTextOverlay(
     onClickContinueReading: (() -> Unit)? = null,
     progress: LibraryItem.Progress? = null,
 ) {
-    // With the progress, the cover stays bare down to its edge
     if (progress == null) {
         Box(
             modifier = Modifier
@@ -162,18 +161,11 @@ private fun BoxScope.CoverTextOverlay(
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter),
         )
-    } else {
-        ReadingProgressBar(
-            progress = progress,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(CoverProgressPadding),
-        )
     }
     Row(
         modifier = Modifier
             .align(Alignment.BottomStart)
-            .padding(bottom = if (progress != null) CoverProgressSpace else 0.dp),
+            .then(if (progress != null) Modifier.progressScrim() else Modifier),
         verticalAlignment = Alignment.Bottom,
     ) {
         GridItemTitle(
@@ -185,8 +177,7 @@ private fun BoxScope.CoverTextOverlay(
                 color = Color.White,
                 shadow = Shadow(
                     color = Color.Black,
-                    // Nothing else sets the title apart from a bare cover
-                    blurRadius = if (progress == null) 4f else 12f,
+                    blurRadius = 4f,
                 ),
             ),
             minLines = 1,
@@ -203,7 +194,31 @@ private fun BoxScope.CoverTextOverlay(
             )
         }
     }
+    // Over the scrim, so it keeps its colors
+    if (progress != null) {
+        ReadingProgressBar(
+            progress = progress,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(CoverProgressPadding),
+        )
+    }
 }
+
+/**
+ * Darkens the cover just behind the title and the bar, however many lines the title takes.
+ */
+private fun Modifier.progressScrim() = this
+    .fillMaxWidth()
+    .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
+    .background(
+        Brush.verticalGradient(
+            0f to Color.Transparent,
+            0.5f to Color(0x80000000),
+            1f to Color(0xB3000000),
+        ),
+    )
+    .padding(top = 12.dp, bottom = CoverProgressSpace)
 
 /**
  * Layout of grid list item with title below the cover.
