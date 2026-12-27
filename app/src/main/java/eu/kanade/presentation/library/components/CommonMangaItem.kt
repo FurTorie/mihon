@@ -33,10 +33,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -74,8 +70,6 @@ private val CoverProgressPadding = PaddingValues(start = 8.dp, end = 8.dp, botto
 // What the bar and its padding take at the bottom of a cover, and the counter at its top
 private val CoverProgressSpace = 8.dp
 private val CounterSpace = 22.dp
-
-private val TitleOutlineWidth = 3.dp
 
 private const val GRID_SELECTED_COVER_ALPHA = 0.76f
 
@@ -182,39 +176,21 @@ private fun BoxScope.CoverTextOverlay(
             .padding(bottom = if (progress != null) CoverProgressSpace else 0.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        Box(
+        GridItemTitle(
             modifier = Modifier
                 .weight(1f)
                 .padding(8.dp),
-        ) {
-            val style = MaterialTheme.typography.titleSmall
-            if (progress != null) {
-                // Nothing else sets the title apart from a bare cover
-                GridItemTitle(
-                    title = title,
-                    style = style.copy(
-                        color = Color.Black,
-                        drawStyle = Stroke(
-                            width = with(LocalDensity.current) { TitleOutlineWidth.toPx() },
-                            join = StrokeJoin.Round,
-                        ),
-                    ),
-                    minLines = 1,
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
-            }
-            GridItemTitle(
-                title = title,
-                style = style.copy(
-                    color = Color.White,
-                    shadow = Shadow(
-                        color = Color.Black,
-                        blurRadius = 4f,
-                    ),
+            title = title,
+            style = MaterialTheme.typography.titleSmall.copy(
+                color = Color.White,
+                shadow = Shadow(
+                    color = Color.Black,
+                    // Nothing else sets the title apart from a bare cover
+                    blurRadius = if (progress == null) 4f else 12f,
                 ),
-                minLines = 1,
-            )
-        }
+            ),
+            minLines = 1,
+        )
         if (onClickContinueReading != null) {
             ContinueReadingButton(
                 size = ContinueReadingButtonSizeSmall,
