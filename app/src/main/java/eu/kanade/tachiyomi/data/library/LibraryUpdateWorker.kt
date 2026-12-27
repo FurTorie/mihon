@@ -185,8 +185,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
      */
     private suspend fun addMangaToQueue(categoryId: Long) {
         val libraryManga = getLibraryManga.await()
+        val ignoreRestrictions = inputData.getBoolean(KEY_IGNORE_RESTRICTIONS, false)
 
-        val listToUpdate = if (categoryId != -1L) {
+        val listToUpdate = if (ignoreRestrictions) {
+            libraryManga
+        } else if (categoryId != -1L) {
             libraryManga.filter { categoryId in it.categories }
         } else {
             val includedCategories = libraryPreferences.updateCategories.get().map { it.toLong() }
@@ -199,7 +202,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             }
         }
 
-        val restrictions = libraryPreferences.autoUpdateMangaRestrictions.get()
+        val restrictions = if (ignoreRestrictions) {
+            emptySet()
+        } else {
+            libraryPreferences.autoUpdateMangaRestrictions.get()
+        }
         val skippedUpdates = mutableListOf<Pair<Manga, String?>>()
         val today = Clock.System.now().toLocalDateTime(timeZoneContext.currentTimeZone()).date
         val fetchWindowUpperBound = fetchInterval.getWindow(today).endInclusive
@@ -456,6 +463,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
          */
         private const val KEY_CATEGORY = "category"
 
+        private const val KEY_IGNORE_RESTRICTIONS = "ignore_restrictions"
+
         fun setupTask(
             context: Context,
             prefInterval: Int? = null,
@@ -508,9 +517,14 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             }
         }
 
+        /**
+         * @param ignoreRestrictions checks the whole library, whatever the smart update and category settings
+         * would leave out.
+         */
         suspend fun startNow(
             workManager: WorkManager,
             category: Category? = null,
+            ignoreRestrictions: Boolean = false,
         ): Boolean {
             if (workManager.isRunning(TAG)) {
                 // Already running either as a scheduled or manual job
@@ -519,6 +533,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
             val inputData = workDataOf(
                 KEY_CATEGORY to category?.id,
+                KEY_IGNORE_RESTRICTIONS to ignoreRestrictions,
             )
             val request = OneTimeWorkRequestBuilder<LibraryUpdateWorker>()
                 .addTag(TAG)

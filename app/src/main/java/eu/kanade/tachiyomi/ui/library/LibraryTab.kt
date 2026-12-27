@@ -97,6 +97,14 @@ fun LibraryTab() {
                 onClickFilter = viewModel::showSettingsDialog,
                 onClickRefresh = { scope.launch { val _ = onClickRefresh(state.activeCategory) } },
                 onClickGlobalUpdate = { scope.launch { val _ = onClickRefresh(null) } },
+                onClickUpdateAll = {
+                    scope.launch {
+                        val started = LibraryUpdateWorker.startNow(context.workManager, ignoreRestrictions = true)
+                        val msgRes =
+                            if (started) MR.strings.updating_all_entries else MR.strings.update_already_running
+                        snackbarHostState.showSnackbar(context.stringResource(msgRes))
+                    }
+                },
                 onClickOpenRandomManga = {
                     scope.launch {
                         val randomItem = viewModel.getRandomLibraryItemForCurrentCategory()

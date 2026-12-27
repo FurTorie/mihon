@@ -82,6 +82,7 @@
     <string name="action_bookmark">Bookmark chapter</string>
     <string name="action_remove_bookmark">Unbookmark chapter</string>
     <string name="action_delete">Delete</string>
+    <string name="action_update_all_entries">Update all entries</string>
     <string name="action_update_library">Update library</string>
     <string name="action_enable_all">Enable all</string>
     <string name="action_disable_all">Disable all</string>
@@ -974,6 +975,7 @@
     <string name="loader_not_implemented_error">Source not found</string>
 
     <!-- Updates -->
+    <string name="updating_all_entries">Checking every entry for new chapters</string>
     <string name="updating_library">Updating library</string>
     <string name="update_already_running">An update is already running</string>
     <string name="updates_last_update_info">Library last updated: %s</string>
