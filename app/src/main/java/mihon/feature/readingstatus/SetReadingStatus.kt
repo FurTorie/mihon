@@ -23,6 +23,7 @@ import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.UpsertTrack
 import tachiyomi.domain.track.model.Track
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
 
@@ -56,6 +57,10 @@ class SetReadingStatus(
     private val myAnimeList get() = trackerManager.myAnimeList
 
     private val refreshMutex = Mutex()
+
+    /** Titles not found since the app started, not to search for them on every refresh. */
+    private val unmatchedIds = ConcurrentHashMap.newKeySet<Long>()
+
     private var lastRefresh: TimeSource.Monotonic.ValueTimeMark? = null
 
     suspend fun await(mangaId: Long, status: ReadingStatus): Result {
@@ -100,6 +105,7 @@ class SetReadingStatus(
         try {
             val favorites = getFavorites.await()
             favorites.filter { ReadingStatus.isPending(it.viewerFlags) }.forEach { manga ->
+                if (manga.id in unmatchedIds && findTrack(manga.id) == null) return@forEach
                 val _ = manga.chosenReadingStatus?.let { publish(manga.id, it) }
             }
 
@@ -135,8 +141,9 @@ class SetReadingStatus(
         if (!myAnimeList.isLoggedIn) return Result.SavedHere
         return try {
             val track = findTrack(mangaId) ?: link(mangaId)
+            // Stays pending, so it's sent once the user links the title by hand
             if (track == null) {
-                settle(mangaId, status)
+                unmatchedIds += mangaId
                 return Result.NotFound
             }
             // Its progress may be ahead of what this device knows, and an update sends that along
@@ -151,12 +158,6 @@ class SetReadingStatus(
             logcat(LogPriority.WARN, e) { "Could not send a reading status to MyAnimeList" }
             Result.Pending
         }
-    }
-
-    /** Nothing is left to send for an entry that isn't on MyAnimeList. */
-    private suspend fun settle(mangaId: Long, status: ReadingStatus) {
-        val manga = getManga.await(mangaId) ?: return
-        updateManga.await(MangaUpdate(mangaId) { viewerFlags = status.applyTo(manga.viewerFlags) })
     }
 
     private suspend fun link(mangaId: Long): Track? {

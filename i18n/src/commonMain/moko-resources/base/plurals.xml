@@ -144,4 +144,8 @@
         <item quantity="one">%1$d non-library entry in database</item>
         <item quantity="other">%1$d non-library entries in database</item>
     </plurals>
+    <plurals name="reading_status_not_found">
+        <item quantity="one">%d entry was not found on MyAnimeList</item>
+        <item quantity="other">%d entries were not found on MyAnimeList</item>
+    </plurals>
 </resources>

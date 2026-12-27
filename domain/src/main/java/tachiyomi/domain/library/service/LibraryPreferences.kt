@@ -107,6 +107,9 @@ class LibraryPreferences(
 
     // endregion
 
+    /** The name of the only reading status the library shows, or empty to show them all. */
+    val readingStatusFilter: Preference<String> = preferenceStore.getString("library_reading_status_filter", "")
+
     // region Badges
 
     val downloadBadge: Preference<Boolean> = preferenceStore.getBoolean("display_download_badge", false)

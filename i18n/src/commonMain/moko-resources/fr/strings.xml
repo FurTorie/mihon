@@ -141,6 +141,8 @@
     <string name="completed">Terminé</string>
     <string name="dropped">Abandonné</string>
     <string name="on_hold">En pause</string>
+    <string name="reading_status_not_found">Introuvable sur MyAnimeList</string>
+    <string name="reading_status_pending">Enregistré. MyAnimeList sera mis à jour plus tard</string>
     <string name="plan_to_read">À lire</string>
     <string name="score">Note</string>
     <string name="title">Titre</string>

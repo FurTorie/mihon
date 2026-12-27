@@ -54,6 +54,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -79,7 +80,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
+import mihon.domain.readingstatus.model.ReadingStatus
+import mihon.domain.readingstatus.model.chosenReadingStatus
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import mihon.feature.readingstatus.SetReadingStatus
 import mihon.sync.job.SyncJob
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
@@ -104,6 +108,7 @@ import tachiyomi.domain.manga.interactor.GetDuplicateLibraryManga
 import tachiyomi.domain.manga.interactor.GetMangaWithChapters
 import tachiyomi.domain.manga.interactor.SetMangaChapterFlags
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.domain.manga.model.MangaWithChapterCount
 import tachiyomi.domain.manga.model.applyFilter
 import tachiyomi.domain.source.service.SourceManager
@@ -146,6 +151,7 @@ class MangaViewModel(
     private val updateMangaFromRemote: UpdateMangaFromRemote,
     private val sourceManager: SourceManager,
     private val refreshTracks: RefreshTracks,
+    private val setReadingStatus: SetReadingStatus,
     private val coverCache: CoverCache,
 ) : ViewModel() {
 
@@ -421,6 +427,30 @@ class MangaViewModel(
     }
 
     // Manga info - start
+
+    /**
+     * @param onSearchTracker opens tracking, for when the title has to be found by hand.
+     */
+    fun setReadingStatus(status: ReadingStatus, onSearchTracker: () -> Unit) {
+        viewModelScope.launch {
+            // Outlives the screen, so leaving it right away still tells MyAnimeList
+            val result = appScope.async(Dispatchers.IO) { setReadingStatus.await(mangaId, status) }.await()
+            when (result) {
+                SetReadingStatus.Result.SavedHere, SetReadingStatus.Result.SavedOnMyAnimeList -> {}
+                SetReadingStatus.Result.Pending -> {
+                    val _ = snackbarHostState.showSnackbar(context.stringResource(MR.strings.reading_status_pending))
+                }
+                SetReadingStatus.Result.NotFound -> {
+                    val answer = snackbarHostState.showSnackbar(
+                        message = context.stringResource(MR.strings.reading_status_not_found),
+                        actionLabel = context.stringResource(MR.strings.action_search),
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (answer == SnackbarResult.ActionPerformed) onSearchTracker()
+                }
+            }
+        }
+    }
 
     fun toggleFavorite() {
         toggleFavorite(
@@ -1164,6 +1194,14 @@ class MangaViewModel(
             val hideMissingChapters: Boolean = false,
             val downloadedOnly: Boolean = false,
         ) : State {
+            val readingStatus by lazy {
+                manga.chosenReadingStatus ?: ReadingStatus.guess(
+                    hasStarted = hasReadChapters,
+                    hasUnread = chapters.fastAny { !it.chapter.read },
+                    isPublished = manga.status == MangaStatus.Completed,
+                )
+            }
+
             val processedChapters by lazy {
                 chapters.applyFilters(manga).toList()
             }

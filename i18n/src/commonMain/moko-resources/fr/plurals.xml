@@ -120,4 +120,9 @@
         <item quantity="many">%d séries dans votre bibliothèque</item>
         <item quantity="other">%d séries dans votre bibliothèque</item>
     </plurals>
+    <plurals name="reading_status_not_found">
+        <item quantity="one">%d série introuvable sur MyAnimeList</item>
+        <item quantity="many">%d séries introuvables sur MyAnimeList</item>
+        <item quantity="other">%d séries introuvables sur MyAnimeList</item>
+    </plurals>
 </resources>

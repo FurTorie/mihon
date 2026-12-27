@@ -111,6 +111,20 @@ fun MangaScreen(
         }
     }
 
+    val openTracking = {
+        if (!successState.hasLoggedInTrackers) {
+            navigator.openSettings(SettingsTrackingScreen, isTabletUi)
+        } else {
+            navigator.push(
+                TrackInfoDialogRoute(
+                    mangaId = successState.manga.id,
+                    mangaTitle = successState.manga.title,
+                    sourceId = successState.source.id,
+                ),
+            )
+        }
+    }
+
     MangaScreen(
         state = successState,
         snackbarHostState = viewModel.snackbarHostState,
@@ -146,18 +160,9 @@ fun MangaScreen(
                 viewModel.source,
             )
         }.takeIf { isHttpSource },
-        onTrackingClicked = {
-            if (!successState.hasLoggedInTrackers) {
-                navigator.openSettings(SettingsTrackingScreen, isTabletUi)
-            } else {
-                navigator.push(
-                    TrackInfoDialogRoute(
-                        mangaId = successState.manga.id,
-                        mangaTitle = successState.manga.title,
-                        sourceId = successState.source.id,
-                    ),
-                )
-            }
+        onTrackingClicked = openTracking,
+        onReadingStatusSelected = { status ->
+            viewModel.setReadingStatus(status, onSearchTracker = openTracking)
         },
         onTagSearch = { performGenreSearch(navigator, resultEventBus, it, viewModel.source!!) },
         onFilterButtonClicked = viewModel::showSettingsDialog,

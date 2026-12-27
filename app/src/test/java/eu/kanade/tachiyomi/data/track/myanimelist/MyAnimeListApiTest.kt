@@ -91,6 +91,34 @@ class MyAnimeListApiTest {
         track.finished_reading_date shouldBe null
     }
 
+    @Test
+    fun `reads the whole list, page after page`() = runTest {
+        val server = FakeTrackerServer { request ->
+            if ("offset=0" in request.url.toString()) {
+                listPage(id = 7, status = "on_hold", isRereading = false, next = "https://example.org")
+            } else {
+                listPage(id = 8, status = "reading", isRereading = true, next = null)
+            }
+        }
+
+        val list = api(server).getList()
+
+        list.mapValues { it.value.status } shouldBe
+            mapOf(7L to MyAnimeList.ON_HOLD, 8L to MyAnimeList.REREADING)
+        list.getValue(7L).last_chapter_read shouldBe 12.0
+    }
+
+    private fun listPage(id: Long, status: String, isRereading: Boolean, next: String?) =
+        """{
+            "data": [{
+                "node": {"id": $id, "title": "Title"},
+                "list_status": {
+                    "status": "$status", "is_rereading": $isRereading, "num_chapters_read": 12, "score": 8
+                }
+            }],
+            "paging": ${if (next == null) "{}" else """{"next": "$next"}"""}
+        }"""
+
     private fun api(server: FakeTrackerServer): MyAnimeListApi {
         return MyAnimeListApi(1, server.client, mockk(), trackerJson, timeZoneContext(KIRITIMATI))
     }

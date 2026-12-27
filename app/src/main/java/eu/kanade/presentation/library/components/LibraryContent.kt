@@ -19,6 +19,8 @@ import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import mihon.domain.readingstatus.model.ReadingStatus
+import mihon.feature.readingstatus.ReadingStatusFilterRow
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
@@ -34,6 +36,9 @@ fun LibraryContent(
     currentPage: Int,
     hasActiveFilters: Boolean,
     showPageTabs: Boolean,
+    readingStatus: ReadingStatus?,
+    readingStatusCounts: Map<ReadingStatus, Int>,
+    onReadingStatusSelected: (ReadingStatus?) -> Unit,
     onChangeCurrentPage: (Int) -> Unit,
     onClickManga: (Long) -> Unit,
     onContinueReadingClicked: ((LibraryManga) -> Unit)?,
@@ -73,6 +78,14 @@ fun LibraryContent(
                         pagerState.animateScrollToPage(it)
                     }
                 },
+            )
+        }
+
+        if (searchQuery.isNullOrEmpty()) {
+            ReadingStatusFilterRow(
+                selected = readingStatus,
+                counts = readingStatusCounts,
+                onSelect = onReadingStatusSelected,
             )
         }
 

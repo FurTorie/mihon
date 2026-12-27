@@ -39,6 +39,7 @@ import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.MigrationConfigRoute
+import mihon.feature.readingstatus.ReadingStatusDialog
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
 import tachiyomi.core.common.i18n.stringResource
@@ -127,6 +128,7 @@ fun LibraryTab() {
             LibraryBottomActionMenu(
                 visible = state.selectionMode,
                 onChangeCategoryClicked = viewModel::openChangeCategoryDialog,
+                onChangeReadingStatusClicked = viewModel::openReadingStatusDialog,
                 onMarkAsReadClicked = { viewModel.markReadSelection(true) },
                 onMarkAsUnreadClicked = { viewModel.markReadSelection(false) },
                 onDownloadClicked = viewModel::performDownloadAction
@@ -145,7 +147,8 @@ fun LibraryTab() {
             state.isLoading -> {
                 LoadingScreen(Modifier.padding(contentPadding))
             }
-            state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty -> {
+            state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.libraryData.readingStatus == null &&
+                state.isLibraryEmpty -> {
                 val handler = LocalUriHandler.current
                 EmptyScreen(
                     stringRes = MR.strings.information_empty_library,
@@ -166,8 +169,11 @@ fun LibraryTab() {
                     selection = state.selection,
                     contentPadding = contentPadding,
                     currentPage = state.coercedActiveCategoryIndex,
-                    hasActiveFilters = state.hasActiveFilters,
+                    hasActiveFilters = state.hasActiveFilters || state.libraryData.readingStatus != null,
                     showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
+                    readingStatus = state.libraryData.readingStatus,
+                    readingStatusCounts = state.libraryData.readingStatusCounts,
+                    onReadingStatusSelected = viewModel::filterByReadingStatus,
                     onChangeCurrentPage = viewModel::updateActiveCategoryIndex,
                     onClickManga = { navigator.push(MangaRoute(it)) },
                     onContinueReadingClicked = { it: LibraryManga ->
@@ -231,6 +237,16 @@ fun LibraryTab() {
                 onConfirm = { deleteManga, deleteChapter ->
                     viewModel.removeMangas(dialog.manga, deleteManga, deleteChapter)
                     viewModel.clearSelection()
+                },
+            )
+        }
+        is LibraryViewModel.Dialog.SetReadingStatus -> {
+            ReadingStatusDialog(
+                onDismissRequest = onDismissRequest,
+                onSelect = { status ->
+                    viewModel.setReadingStatus(dialog.mangaIds, status)
+                    viewModel.clearSelection()
+                    onDismissRequest()
                 },
             )
         }

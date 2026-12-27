@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.library
 
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastFilter
@@ -26,6 +27,7 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -48,8 +50,13 @@ import kotlinx.datetime.TimeZoneContext
 import mihon.core.common.utils.mutate
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.library.model.search.QueryNode
+import mihon.domain.readingstatus.model.ReadingStatus
+import mihon.domain.readingstatus.model.readingStatus
 import mihon.feature.library.matches
+import mihon.feature.readingstatus.SetReadingStatus
 import mihon.sync.SyncScheduler
+import tachiyomi.core.common.i18n.pluralStringResource
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.util.lang.SubscriberGate
@@ -76,6 +83,7 @@ import tachiyomi.domain.source.model.legacyLang
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracksPerManga
 import tachiyomi.domain.track.model.Track
+import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
@@ -103,7 +111,13 @@ class LibraryViewModel(
     private val timeZoneContext: TimeZoneContext,
     private val trackerManager: TrackerManager,
     private val syncScheduler: SyncScheduler,
+    private val context: Context,
+    private val setReadingStatus: SetReadingStatus,
 ) : ViewModel() {
+
+    init {
+        appScope.launch(Dispatchers.IO) { setReadingStatus.refreshFromMyAnimeList() }
+    }
 
     private val subscriberGate = SubscriberGate()
 
@@ -170,11 +184,20 @@ class LibraryViewModel(
                 }
             }
 
+        // A search covers every status, so a title set aside can still be found
+        val readingStatus = itemPreferences.readingStatus.takeIf { searchQuery.isNullOrEmpty() }
+
         LibraryData(
             isInitialized = true,
+            readingStatus = readingStatus,
+            readingStatusCounts = filteredFavorites.groupingBy { it.libraryManga.readingStatus }.eachCount(),
             showSystemCategory = showSystemCategory,
             categories = categories,
-            favorites = filteredFavorites,
+            favorites = if (readingStatus == null) {
+                filteredFavorites
+            } else {
+                filteredFavorites.filter { it.libraryManga.readingStatus == readingStatus }
+            },
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
         )
@@ -403,6 +426,7 @@ class LibraryViewModel(
             libraryPreferences.filterCompleted.changes(),
             libraryPreferences.filterIntervalCustom.changes(),
             libraryPreferences.readingProgress.changes(),
+            libraryPreferences.readingStatusFilter.changes(),
         ) {
             ItemPreferences(
                 downloadBadge = it[0] as Boolean,
@@ -418,6 +442,7 @@ class LibraryViewModel(
                 filterCompleted = it[10] as TriState,
                 filterIntervalCustom = it[11] as TriState,
                 readingProgress = it[12] as Boolean,
+                readingStatus = ReadingStatus.entries.find { status -> status.name == it[13] },
             )
         }
     }
@@ -632,6 +657,28 @@ class LibraryViewModel(
         return state.getItemsForCategoryId(state.activeCategory?.id).randomOrNull()
     }
 
+    fun filterByReadingStatus(status: ReadingStatus?) {
+        clearSelection()
+        libraryPreferences.readingStatusFilter.set(status?.name.orEmpty())
+    }
+
+    fun openReadingStatusDialog() {
+        dialog.update { Dialog.SetReadingStatus(selection.value.toList()) }
+    }
+
+    fun setReadingStatus(mangaIds: List<Long>, status: ReadingStatus) {
+        appScope.launch(Dispatchers.IO) {
+            val results = setReadingStatus.awaitAll(mangaIds, status)
+            val notFound = results[SetReadingStatus.Result.NotFound] ?: 0
+            val message = when {
+                notFound > 0 -> context.pluralStringResource(MR.plurals.reading_status_not_found, notFound, notFound)
+                SetReadingStatus.Result.Pending in results -> context.stringResource(MR.strings.reading_status_pending)
+                else -> return@launch
+            }
+            withContext(Dispatchers.Main) { val _ = context.toast(message) }
+        }
+    }
+
     fun showSettingsDialog() {
         dialog.update { Dialog.SettingsSheet }
     }
@@ -770,6 +817,8 @@ class LibraryViewModel(
         ) : Dialog
 
         data class DeleteManga(val manga: List<Manga>) : Dialog
+
+        data class SetReadingStatus(val mangaIds: List<Long>) : Dialog
     }
 
     @Immutable
@@ -788,11 +837,15 @@ class LibraryViewModel(
         val filterCompleted: TriState,
         val filterIntervalCustom: TriState,
         val readingProgress: Boolean,
+        val readingStatus: ReadingStatus?,
     )
 
     @Immutable
     data class LibraryData(
         val isInitialized: Boolean = false,
+        /** The only status shown, or null when they all are. */
+        val readingStatus: ReadingStatus? = null,
+        val readingStatusCounts: Map<ReadingStatus, Int> = emptyMap(),
         val showSystemCategory: Boolean = false,
         val categories: List<Category> = emptyList(),
         val favorites: List<LibraryItem> = emptyList(),
