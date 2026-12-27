@@ -18,5 +18,15 @@ data class LibraryItem(
         val unreadCount: Long,
         val isLocal: Boolean,
         val sourceLanguage: String,
+        /** Null when it isn't shown, or when the entry has no chapters. */
+        val progress: Progress?,
     )
+
+    data class Progress(
+        val read: Long,
+        val total: Long,
+    ) {
+        val unread: Long = total - read
+        val fraction: Float = if (total > 0) read.toFloat() / total else 0f
+    }
 }

@@ -402,6 +402,7 @@ class LibraryViewModel(
             libraryPreferences.filterBookmarked.changes(),
             libraryPreferences.filterCompleted.changes(),
             libraryPreferences.filterIntervalCustom.changes(),
+            libraryPreferences.readingProgress.changes(),
         ) {
             ItemPreferences(
                 downloadBadge = it[0] as Boolean,
@@ -416,6 +417,7 @@ class LibraryViewModel(
                 filterBookmarked = it[9] as TriState,
                 filterCompleted = it[10] as TriState,
                 filterIntervalCustom = it[11] as TriState,
+                readingProgress = it[12] as Boolean,
             )
         }
     }
@@ -446,7 +448,8 @@ class LibraryViewModel(
                         } else {
                             0
                         },
-                        unreadCount = if (preferences.unreadBadge) {
+                        // The progress already says how many are left
+                        unreadCount = if (preferences.unreadBadge && !preferences.readingProgress) {
                             manga.unreadCount
                         } else {
                             0
@@ -461,6 +464,8 @@ class LibraryViewModel(
                         } else {
                             ""
                         },
+                        progress = LibraryItem.Progress(read = manga.readCount, total = manga.totalChapters)
+                            .takeIf { preferences.readingProgress && it.total > 0 },
                     ),
                 )
             }
@@ -782,6 +787,7 @@ class LibraryViewModel(
         val filterBookmarked: TriState,
         val filterCompleted: TriState,
         val filterIntervalCustom: TriState,
+        val readingProgress: Boolean,
     )
 
     @Immutable

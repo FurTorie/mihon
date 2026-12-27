@@ -2,9 +2,11 @@ package eu.kanade.presentation.library.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
@@ -31,12 +33,17 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.tachiyomi.ui.library.LibraryItem
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
@@ -62,6 +69,14 @@ private val ContinueReadingButtonIconSizeLarge = 20.dp
 private val ContinueReadingButtonGridPadding = 6.dp
 private val ContinueReadingButtonListSpacing = 8.dp
 
+private val CoverProgressPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp)
+
+// What the bar and its padding take at the bottom of a cover, and the counter at its top
+private val CoverProgressSpace = 8.dp
+private val CounterSpace = 22.dp
+
+private val TitleOutlineWidth = 3.dp
+
 private const val GRID_SELECTED_COVER_ALPHA = 0.76f
 
 /**
@@ -79,6 +94,7 @@ fun MangaCompactGridItem(
     coverAlpha: Float = 1f,
     coverBadgeStart: @Composable (RowScope.() -> Unit)? = null,
     coverBadgeEnd: @Composable (RowScope.() -> Unit)? = null,
+    progress: LibraryItem.Progress? = null,
 ) {
     GridItemSelectable(
         isSelected = isSelected,
@@ -96,11 +112,13 @@ fun MangaCompactGridItem(
             },
             badgesStart = coverBadgeStart,
             badgesEnd = coverBadgeEnd,
+            progress = progress,
             content = {
                 if (title != null) {
                     CoverTextOverlay(
                         title = title,
                         onClickContinueReading = onClickContinueReading,
+                        progress = progress,
                     )
                 } else if (onClickContinueReading != null) {
                     ContinueReadingButton(
@@ -109,7 +127,16 @@ fun MangaCompactGridItem(
                         onClick = onClickContinueReading,
                         modifier = Modifier
                             .padding(ContinueReadingButtonGridPadding)
+                            .padding(bottom = if (progress != null) CoverProgressSpace else 0.dp)
                             .align(Alignment.BottomEnd),
+                    )
+                }
+                if (title == null && progress != null) {
+                    ReadingProgressBar(
+                        progress = progress,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(CoverProgressPadding),
                     )
                 }
             },
@@ -124,38 +151,70 @@ fun MangaCompactGridItem(
 private fun BoxScope.CoverTextOverlay(
     title: String,
     onClickContinueReading: (() -> Unit)? = null,
+    progress: LibraryItem.Progress? = null,
 ) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    1f to Color(0xAA000000),
-                ),
-            )
-            .fillMaxHeight(0.33f)
-            .fillMaxWidth()
-            .align(Alignment.BottomCenter),
-    )
+    // With the progress, the cover stays bare down to its edge
+    if (progress == null) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        1f to Color(0xAA000000),
+                    ),
+                )
+                .fillMaxHeight(0.33f)
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter),
+        )
+    } else {
+        ReadingProgressBar(
+            progress = progress,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(CoverProgressPadding),
+        )
+    }
     Row(
-        modifier = Modifier.align(Alignment.BottomStart),
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .padding(bottom = if (progress != null) CoverProgressSpace else 0.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        GridItemTitle(
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .padding(8.dp),
-            title = title,
-            style = MaterialTheme.typography.titleSmall.copy(
-                color = Color.White,
-                shadow = Shadow(
-                    color = Color.Black,
-                    blurRadius = 4f,
+        ) {
+            val style = MaterialTheme.typography.titleSmall
+            if (progress != null) {
+                // Nothing else sets the title apart from a bare cover
+                GridItemTitle(
+                    title = title,
+                    style = style.copy(
+                        color = Color.Black,
+                        drawStyle = Stroke(
+                            width = with(LocalDensity.current) { TitleOutlineWidth.toPx() },
+                            join = StrokeJoin.Round,
+                        ),
+                    ),
+                    minLines = 1,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
+            GridItemTitle(
+                title = title,
+                style = style.copy(
+                    color = Color.White,
+                    shadow = Shadow(
+                        color = Color.Black,
+                        blurRadius = 4f,
+                    ),
                 ),
-            ),
-            minLines = 1,
-        )
+                minLines = 1,
+            )
+        }
         if (onClickContinueReading != null) {
             ContinueReadingButton(
                 size = ContinueReadingButtonSizeSmall,
@@ -185,6 +244,7 @@ fun MangaComfortableGridItem(
     coverBadgeStart: (@Composable RowScope.() -> Unit)? = null,
     coverBadgeEnd: (@Composable RowScope.() -> Unit)? = null,
     onClickContinueReading: (() -> Unit)? = null,
+    progress: LibraryItem.Progress? = null,
 ) {
     GridItemSelectable(
         isSelected = isSelected,
@@ -203,6 +263,7 @@ fun MangaComfortableGridItem(
                 },
                 badgesStart = coverBadgeStart,
                 badgesEnd = coverBadgeEnd,
+                progress = progress,
                 content = {
                     if (onClickContinueReading != null) {
                         ContinueReadingButton(
@@ -223,6 +284,12 @@ fun MangaComfortableGridItem(
                 minLines = 2,
                 maxLines = titleMaxLines,
             )
+            if (progress != null) {
+                ReadingProgressBar(
+                    progress = progress,
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
+                )
+            }
         }
     }
 }
@@ -236,6 +303,7 @@ private fun MangaGridCover(
     cover: @Composable BoxScope.() -> Unit = {},
     badgesStart: (@Composable RowScope.() -> Unit)? = null,
     badgesEnd: (@Composable RowScope.() -> Unit)? = null,
+    progress: LibraryItem.Progress? = null,
     content: @Composable (BoxScope.() -> Unit)? = null,
 ) {
     Box(
@@ -245,9 +313,20 @@ private fun MangaGridCover(
     ) {
         cover()
         content?.invoke(this)
+        if (progress != null) {
+            ReadingProgressCounter(
+                progress = progress,
+                modifier = Modifier
+                    .padding(4.dp)
+                    .align(Alignment.TopEnd),
+            )
+        }
+        // Below the counter, which can span most of a narrow cover
+        val badgesTop = if (progress != null) CounterSpace else 0.dp
         if (badgesStart != null) {
             BadgeGroup(
                 modifier = Modifier
+                    .padding(top = badgesTop)
                     .padding(4.dp)
                     .align(Alignment.TopStart),
                 content = badgesStart,
@@ -257,6 +336,7 @@ private fun MangaGridCover(
         if (badgesEnd != null) {
             BadgeGroup(
                 modifier = Modifier
+                    .padding(top = badgesTop)
                     .padding(4.dp)
                     .align(Alignment.TopEnd),
                 content = badgesEnd,
@@ -338,6 +418,7 @@ fun MangaListItem(
     isSelected: Boolean = false,
     coverAlpha: Float = 1f,
     onClickContinueReading: (() -> Unit)? = null,
+    progress: LibraryItem.Progress? = null,
 ) {
     Row(
         modifier = Modifier
@@ -356,15 +437,22 @@ fun MangaListItem(
                 .alpha(coverAlpha),
             data = coverData,
         )
-        Text(
-            text = title,
+        Column(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .weight(1f),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = title,
+                // A second line would leave no room for the bar
+                maxLines = if (progress == null) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (progress != null) ReadingProgressBar(progress)
+        }
+        if (progress != null) ReadingProgressCounter(progress, modifier = Modifier.padding(end = 4.dp))
         BadgeGroup(content = badge)
         if (onClickContinueReading != null) {
             ContinueReadingButton(

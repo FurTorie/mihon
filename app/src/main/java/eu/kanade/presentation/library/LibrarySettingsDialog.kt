@@ -266,6 +266,10 @@ private fun ColumnScope.DisplayPage(
 
     HeadingItem(MR.strings.overlay_header)
     CheckboxItem(
+        label = stringResource(MR.strings.action_display_reading_progress),
+        pref = viewModel.libraryPreferences.readingProgress,
+    )
+    CheckboxItem(
         label = stringResource(MR.strings.action_display_download_badge),
         pref = viewModel.libraryPreferences.downloadBadge,
     )
