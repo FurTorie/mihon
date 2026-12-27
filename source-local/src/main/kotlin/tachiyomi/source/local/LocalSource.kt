@@ -14,11 +14,13 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
@@ -30,15 +32,14 @@ import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.storage.nameWithoutExtension
-import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
 import tachiyomi.core.metadata.comicinfo.ComicInfo
 import tachiyomi.core.metadata.comicinfo.copyFromComicInfo
 import tachiyomi.core.metadata.comicinfo.getComicInfo
+import tachiyomi.core.metadata.comicinfo.toScanlators
 import tachiyomi.core.metadata.tachiyomi.MangaDetails
-import tachiyomi.domain.chapter.service.ChapterRecognition
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.filter.OrderBy
@@ -47,9 +48,9 @@ import tachiyomi.source.local.io.Archive
 import tachiyomi.source.local.io.Format
 import tachiyomi.source.local.io.LocalSourceFileSystem
 import tachiyomi.source.local.metadata.fillMetadata
-import uy.kohesive.injekt.injectLazy
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import tachiyomi.domain.source.model.Source as DomainSource
 
@@ -59,10 +60,10 @@ class LocalSource(
     private val context: Context,
     private val fileSystem: LocalSourceFileSystem,
     private val coverManager: LocalCoverManager,
+    private val json: Json,
+    private val xml: XML,
+    private val timeZoneContext: TimeZoneContext,
 ) : Source, UnmeteredSource {
-
-    private val json: Json by injectLazy()
-    private val xml: XML by injectLazy()
 
     @Suppress("PrivatePropertyName")
     private val PopularFilters = FilterList(OrderBy.Popular(context))
@@ -74,7 +75,7 @@ class LocalSource(
 
     override val id: Long = ID
 
-    override val lang: String = "other"
+    override val language: String = "und"
 
     override fun toString() = name
 
@@ -85,9 +86,11 @@ class LocalSource(
 
     override suspend fun getLatestUpdates(page: Int) = getSearchManga(page, "", LatestFilters)
 
-    override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage = withIOContext {
+    override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage = withContext(
+        Dispatchers.IO,
+    ) {
         val lastModifiedLimit = if (filters === LatestFilters) {
-            System.currentTimeMillis() - LATEST_THRESHOLD
+            (Clock.System.now() - LATEST_THRESHOLD).toEpochMilliseconds()
         } else {
             0L
         }
@@ -152,14 +155,13 @@ class LocalSource(
         chapters: List<SChapter>,
         fetchDetails: Boolean,
         fetchChapters: Boolean,
-    ): SMangaUpdate = supervisorScope {
-        val asyncManga = if (fetchDetails) async { getMangaDetails(manga) } else null
-        val asyncChapters = if (fetchChapters) async { getChapterList(manga) } else null
-        SMangaUpdate(asyncManga?.await() ?: manga, asyncChapters?.await() ?: chapters)
-    }
+    ): SMangaUpdate = SMangaUpdate(
+        manga = { if (fetchDetails) getMangaDetails(manga) else manga },
+        chapters = { if (fetchChapters) getChapterList(manga) else chapters },
+    )
 
     // Manga details related
-    private suspend fun getMangaDetails(manga: SManga): SManga = withIOContext {
+    private suspend fun getMangaDetails(manga: SManga): SManga = withContext(Dispatchers.IO) {
         coverManager.find(manga.url)?.let {
             manga.thumbnail_url = it.uri.toString()
         }
@@ -191,7 +193,7 @@ class LocalSource(
                         author?.let { manga.author = it }
                         artist?.let { manga.artist = it }
                         description?.let { manga.description = it }
-                        genre?.let { manga.genre = it.joinToString() }
+                        genre?.let { manga.genres = it }
                         status?.let { manga.status = it }
                     }
                     // Replace with ComicInfo.xml file
@@ -223,7 +225,7 @@ class LocalSource(
             logcat(LogPriority.ERROR, e) { "Error setting manga details from local metadata for ${manga.title}" }
         }
 
-        return@withIOContext manga
+        return@withContext manga
     }
 
     private fun <T> getComicInfoForChapter(chapter: UniFile, block: (InputStream) -> T): T? {
@@ -268,8 +270,10 @@ class LocalSource(
         val comicInfo = parseComicInfo(stream)
 
         comicInfo.title?.let { chapter.name = it.value }
-        comicInfo.number?.value?.toFloatOrNull()?.let { chapter.chapter_number = it }
-        comicInfo.translator?.let { chapter.scanlator = it.value }
+        comicInfo.number?.value?.let { chapter.number = it.trim() }
+        comicInfo.volume?.value?.let { chapter.volume = it.trim() }
+        comicInfo.languageISO?.value?.trim()?.takeIf { it.isNotEmpty() }?.let { chapter.language = it }
+        comicInfo.translator?.let { chapter.scanlators = it.toScanlators() }
 
         // only bother with partial dates if the year is not null, abandon date parsing otherwise
         val year = comicInfo.year?.value?.takeIf { it > 0 }?.toString()?.padStart(4, '0') ?: return
@@ -277,7 +281,7 @@ class LocalSource(
         val day = (comicInfo.day?.value?.coerceIn(1, 31) ?: 1).toString().padStart(2, '0')
 
         val dateInstant = try {
-            LocalDate.parse("$year-$month-$day").atStartOfDayIn(TimeZone.currentSystemDefault())
+            LocalDate.parse("$year-$month-$day").atStartOfDayIn(timeZoneContext.currentTimeZone())
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             null
@@ -286,7 +290,7 @@ class LocalSource(
     }
 
     // Chapters
-    private suspend fun getChapterList(manga: SManga): List<SChapter> = withIOContext {
+    private suspend fun getChapterList(manga: SManga): List<SChapter> = withContext(Dispatchers.IO) {
         val chapters = fileSystem.getFilesInMangaDirectory(manga.url)
             // Only keep supported formats
             .filterNot { it.name.orEmpty().startsWith('.') }
@@ -300,19 +304,22 @@ class LocalSource(
                         chapterFile.nameWithoutExtension
                     }.orEmpty()
                     date_upload = chapterFile.lastModified()
-                    chapter_number = ChapterRecognition
-                        .parseChapterNumber(manga.title, this.name, this.chapter_number.toDouble())
-                        .toFloat()
 
-                    val format = Format.valueOf(chapterFile)
-                    if (format is Format.Epub) {
-                        format.file.epubReader(context).use { epub ->
-                            epub.fillMetadata(manga, this)
+                    try {
+                        val format = Format.valueOf(chapterFile)
+                        if (format is Format.Epub) {
+                            format.file.epubReader(context).use { epub ->
+                                epub.fillMetadata(manga, this, timeZoneContext.currentTimeZone())
+                            }
+                        } else {
+                            val _ = getComicInfoForChapter(chapterFile) { stream ->
+                                setChapterDetailsFromComicInfoFile(stream, this)
+                            }
                         }
-                    } else {
-                        getComicInfoForChapter(chapterFile) { stream ->
-                            setChapterDetailsFromComicInfoFile(stream, this)
-                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logcat(LogPriority.ERROR, e) { "Failed to read metadata for ${chapterFile.name}" }
                     }
                 }
             }
@@ -351,6 +358,7 @@ class LocalSource(
         }
     }
 
+    @IgnorableReturnValue
     private fun updateCover(chapter: SChapter, manga: SManga): UniFile? {
         return try {
             when (val format = getFormat(chapter)) {
@@ -396,7 +404,7 @@ class LocalSource(
         const val ID = 0L
         const val HELP_URL = "https://mihon.app/docs/guides/local-source/"
 
-        private val LATEST_THRESHOLD = 7.days.inWholeMilliseconds
+        private val LATEST_THRESHOLD = 7.days
     }
 }
 

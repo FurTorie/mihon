@@ -10,22 +10,20 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SplitButtonDefaults
-import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,36 +34,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import androidx.compose.ui.window.DialogProperties
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.browse.components.BaseBrowseItem
 import eu.kanade.presentation.browse.components.ExtensionIcon
 import eu.kanade.presentation.browse.components.ExtensionPill
 import eu.kanade.presentation.browse.components.label
-import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.WarningBanner
-import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
 import eu.kanade.presentation.util.rememberRequestPackageInstallsPermissionState
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
+import eu.kanade.tachiyomi.extension.util.ExtensionLoader
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionUiModel
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsViewModel
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
+import mihon.core.navigation.ExtensionStoresRoute
+import mihon.core.navigation.LocalNavigator
 import mihon.domain.extension.model.ExtensionStore
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Download
-import mihon.icons.materialsymbols.rounded.ExpandMore
 import mihon.icons.materialsymbols.rounded.Info
+import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Settings
 import mihon.icons.materialsymbols.rounded.VerifiedUser
@@ -98,7 +94,7 @@ fun ExtensionScreen(
     onClickUpdateAll: () -> Unit,
     onRefresh: () -> Unit,
 ) {
-    val navigator = LocalNavigator.currentOrThrow
+    val navigator = LocalNavigator.current
 
     PullRefresh(
         refreshing = state.isRefreshing,
@@ -120,7 +116,7 @@ fun ExtensionScreen(
                         EmptyScreenAction(
                             stringRes = MR.strings.extensionStores,
                             icon = MaterialSymbols.Rounded.Settings,
-                            onClick = { navigator.push(ExtensionStoresScreen()) },
+                            onClick = { navigator.push(ExtensionStoresRoute) },
                         ),
                     ),
                 )
@@ -160,7 +156,6 @@ private fun ExtensionContent(
 ) {
     val context = LocalContext.current
     var notLoadedState by remember { mutableStateOf<Extension.NotLoaded?>(null) }
-    var installErrorState by remember { mutableStateOf<InstallStep.Error?>(null) }
     val installGranted = rememberRequestPackageInstallsPermissionState(initialValue = true)
 
     FastScrollLazyColumn(
@@ -180,7 +175,7 @@ private fun ExtensionContent(
         state.items.forEach { (header, items) ->
             item(
                 contentType = "header",
-                key = "extensionHeader-${header.hashCode()}",
+                key = header.key,
             ) {
                 when (header) {
                     is ExtensionUiModel.Header.Resource -> {
@@ -217,13 +212,7 @@ private fun ExtensionContent(
             items(
                 items = items,
                 contentType = { "item" },
-                key = { item ->
-                    when (item.extension) {
-                        is Extension.NotLoaded -> "extension-not-loaded-${item.hashCode()}"
-                        is Extension.Loaded -> "extension-loaded-${item.hashCode()}"
-                        is Extension.Available -> "extension-available-${item.hashCode()}"
-                    }
-                },
+                key = { it.key },
             ) { item ->
                 ExtensionItem(
                     modifier = Modifier.animateItem(),
@@ -248,7 +237,6 @@ private fun ExtensionContent(
                         }
                     },
                     onClickItemCancel = onClickItemCancel,
-                    onClickItemError = { installErrorState = it },
                     onClickItemAction = {
                         when (it) {
                             is Extension.Available -> onInstallExtension(it)
@@ -297,55 +285,6 @@ private fun ExtensionContent(
             )
         }
     }
-    installErrorState?.let { error ->
-        ExtensionInstallErrorDialog(
-            error = error,
-            onDismissRequest = { installErrorState = null },
-        )
-    }
-}
-
-@Composable
-private fun ExtensionInstallErrorDialog(
-    error: InstallStep.Error,
-    onDismissRequest: () -> Unit,
-) {
-    AlertDialog(
-        title = {
-            Text(text = stringResource(MR.strings.ext_install_error))
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
-                Text(
-                    text = error.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                error.stackTrace?.let { stackTrace ->
-                    val context = LocalContext.current
-                    TextButton(
-                        onClick = {
-                            context.copyToClipboard(
-                                label = context.stringResource(MR.strings.ext_copy_stacktrace),
-                                content = stackTrace,
-                            )
-                        },
-                        contentPadding = PaddingValues(0.dp),
-                    ) {
-                        Text(text = stringResource(MR.strings.ext_copy_stacktrace))
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text(text = stringResource(MR.strings.action_ok))
-            }
-        },
-        onDismissRequest = onDismissRequest,
-    )
 }
 
 @Composable
@@ -354,7 +293,6 @@ private fun ExtensionItem(
     onClickItem: (Extension) -> Unit,
     onLongClickItem: (Extension) -> Unit,
     onClickItemCancel: (Extension) -> Unit,
-    onClickItemError: (InstallStep.Error) -> Unit,
     onClickItemAction: (Extension) -> Unit,
     onClickItemSecondaryAction: (Extension) -> Unit,
     modifier: Modifier = Modifier,
@@ -377,7 +315,6 @@ private fun ExtensionItem(
                 extension = extension,
                 installStep = installStep,
                 onClickItemCancel = onClickItemCancel,
-                onClickItemError = onClickItemError,
                 onClickItemAction = onClickItemAction,
                 onClickItemSecondaryAction = onClickItemSecondaryAction,
             )
@@ -518,152 +455,59 @@ private fun ExtensionItemActions(
     installStep: InstallStep,
     modifier: Modifier = Modifier,
     onClickItemCancel: (Extension) -> Unit = {},
-    onClickItemError: (InstallStep.Error) -> Unit = {},
     onClickItemAction: (Extension) -> Unit = {},
     onClickItemSecondaryAction: (Extension) -> Unit = {},
 ) {
-    val isUntrusted = (extension as? Extension.NotLoaded)?.reason is Extension.NotLoaded.Reason.Untrusted
-    val secondaryAction = when (extension) {
-        is Extension.Available -> extension.sources.takeIf { it.isNotEmpty() }
-            ?.let { stringResource(MR.strings.action_open_in_web_view) }
-        is Extension.Loaded -> stringResource(MR.strings.action_settings)
-        is Extension.NotLoaded -> if (isUntrusted) {
-            stringResource(MR.strings.ext_trust)
-        } else {
-            stringResource(MR.strings.ext_not_loaded_details)
-        }
-    }
-        ?.let { it to { onClickItemSecondaryAction(extension) } }
-
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        when {
-            !installStep.isCompleted() -> {
-                IconButton(onClick = { onClickItemCancel(extension) }) {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.Close,
-                        contentDescription = stringResource(MR.strings.action_cancel),
-                    )
-                }
-            }
-            installStep is InstallStep.Error -> {
-                ExtensionSplitButton(
-                    icon = MaterialSymbols.Rounded.Refresh,
-                    contentDescription = stringResource(MR.strings.action_retry),
-                    onClick = { onClickItemAction(extension) },
-                    menuItems = listOfNotNull(
-                        stringResource(MR.strings.ext_install_error_details) to { onClickItemError(installStep) },
-                        secondaryAction,
-                    ),
-                )
-            }
-            extension is Extension.Available -> {
-                ExtensionSplitButton(
-                    icon = MaterialSymbols.Rounded.Download,
-                    contentDescription = stringResource(MR.strings.ext_install),
-                    onClick = { onClickItemAction(extension) },
-                    menuItems = listOfNotNull(secondaryAction),
-                )
-            }
-            extension is Extension.Installed && extension.hasUpdate -> {
-                ExtensionSplitButton(
-                    icon = MaterialSymbols.Rounded.Download,
-                    contentDescription = stringResource(MR.strings.ext_update),
-                    onClick = { onClickItemAction(extension) },
-                    menuItems = listOfNotNull(secondaryAction),
-                )
-            }
-            extension is Extension.Loaded -> {
-                FilledTonalIconButton(onClick = { onClickItemSecondaryAction(extension) }) {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.Settings,
-                        contentDescription = stringResource(MR.strings.action_settings),
-                    )
-                }
-            }
-            extension is Extension.NotLoaded -> {
-                IconButton(onClick = { onClickItemSecondaryAction(extension) }) {
-                    Icon(
-                        imageVector = if (isUntrusted) {
-                            MaterialSymbols.Rounded.VerifiedUser
-                        } else {
-                            MaterialSymbols.Rounded.Info
-                        },
-                        contentDescription = secondaryAction?.first,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExtensionSplitButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    menuItems: List<Pair<String, () -> Unit>>,
-) {
-    if (menuItems.isEmpty()) {
-        FilledTonalIconButton(onClick = onClick) {
-            Icon(imageVector = icon, contentDescription = contentDescription)
-        }
-        return
-    }
-
-    val size = SplitButtonDefaults.ExtraSmallContainerHeight
-    var expanded by remember { mutableStateOf(false) }
-    SplitButtonLayout(
-        leadingButton = {
-            SplitButtonDefaults.TonalLeadingButton(
-                onClick = onClick,
-                modifier = Modifier.height(size),
-                shapes = SplitButtonDefaults.leadingButtonShapesFor(size),
-                contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(size),
-            ) {
+        if (!installStep.isCompleted()) {
+            IconButton(onClick = { onClickItemCancel(extension) }) {
                 Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    modifier = Modifier.size(SplitButtonDefaults.leadingButtonIconSizeFor(size)),
+                    imageVector = MaterialSymbols.Rounded.Close,
+                    contentDescription = stringResource(MR.strings.action_cancel),
                 )
             }
-        },
-        trailingButton = {
-            Box {
-                SplitButtonDefaults.TonalTrailingButton(
-                    checked = expanded,
-                    onCheckedChange = { expanded = it },
-                    modifier = Modifier.height(size),
-                    shapes = SplitButtonDefaults.trailingButtonShapesFor(size),
-                    contentPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(size),
-                ) {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.ExpandMore,
-                        contentDescription = stringResource(MR.strings.action_menu),
-                        modifier = Modifier.size(SplitButtonDefaults.trailingButtonIconSizeFor(size)),
-                    )
-                }
-                DropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                    offset = DpOffset.Zero,
-                ) {
-                    menuItems.forEach { (text, action) ->
-                        DropdownMenuItem(
-                            text = { Text(text = text) },
-                            onClick = {
-                                expanded = false
-                                action()
-                            },
-                        )
-                    }
-                }
+            return@Row
+        }
+
+        val secondaryAction = when (extension) {
+            is Extension.Available -> {
+                (MaterialSymbols.Rounded.Public to MR.strings.action_open_in_web_view)
+                    .takeIf { extension.sources.isNotEmpty() }
             }
-        },
-    )
+            is Extension.Loaded -> MaterialSymbols.Rounded.Settings to MR.strings.action_settings
+            is Extension.NotLoaded -> if (extension.reason is Extension.NotLoaded.Reason.Untrusted) {
+                MaterialSymbols.Rounded.VerifiedUser to MR.strings.ext_trust
+            } else {
+                MaterialSymbols.Rounded.Info to MR.strings.ext_not_loaded_details
+            }
+        }
+        secondaryAction?.let { (icon, label) ->
+            IconButton(onClick = { onClickItemSecondaryAction(extension) }) {
+                Icon(imageVector = icon, contentDescription = stringResource(label))
+            }
+        }
+
+        val action = when {
+            installStep == InstallStep.Error -> MaterialSymbols.Rounded.Refresh to MR.strings.action_retry
+            extension is Extension.Available && extension.libVersion !in ExtensionLoader.SUPPORTED_LIB_VERSIONS -> {
+                MaterialSymbols.Rounded.Info to MR.strings.ext_unsupported
+            }
+            extension is Extension.Available -> MaterialSymbols.Rounded.Download to MR.strings.ext_install
+            extension is Extension.Installed && extension.hasUpdate -> {
+                MaterialSymbols.Rounded.Download to MR.strings.ext_update
+            }
+            else -> null
+        }
+        action?.let { (icon, label) ->
+            IconButton(onClick = { onClickItemAction(extension) }) {
+                Icon(imageVector = icon, contentDescription = stringResource(label))
+            }
+        }
+    }
 }
 
 @Composable
@@ -798,6 +642,84 @@ private fun ExtensionTrustDialog(
         dismissButton = {
             TextButton(onClick = onClickDismiss) {
                 Text(text = stringResource(MR.strings.ext_uninstall))
+            }
+        },
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+@Composable
+fun UnsupportedExtensionDialog(
+    onDismissRequest: () -> Unit,
+) {
+    AlertDialog(
+        title = {
+            Text(text = stringResource(MR.strings.ext_unsupported))
+        },
+        text = {
+            Text(text = stringResource(MR.strings.ext_unsupported_install_message))
+        },
+        confirmButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(MR.strings.action_ok))
+            }
+        },
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+/**
+ * Confirms uninstalling a privately installed extension, laid out like the system package installer's prompt.
+ */
+@Composable
+fun PrivateExtensionUninstallDialog(
+    extension: Extension,
+    onConfirm: () -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    AlertDialog(
+        modifier = Modifier
+            .padding(horizontal = 32.dp)
+            .fillMaxWidth(),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = {
+            Text(text = stringResource(MR.strings.ext_confirm_uninstall))
+        },
+        text = {
+            Row(
+                modifier = Modifier.padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExtensionIcon(
+                    extension = extension,
+                    modifier = Modifier.size(40.dp),
+                )
+                Text(
+                    text = extension.name,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm()
+                    onDismissRequest()
+                },
+            ) {
+                Text(text = stringResource(MR.strings.ext_uninstall))
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDismissRequest,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.primary,
+                ),
+            ) {
+                Text(text = stringResource(MR.strings.action_cancel))
             }
         },
         onDismissRequest = onDismissRequest,

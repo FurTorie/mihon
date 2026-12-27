@@ -79,7 +79,7 @@ class SyncJob(private val context: Context, workerParams: WorkerParameters) :
         return try {
             // Finished as far as the user is concerned once the library is in step: the history
             // written after that is bookkeeping nobody needs to wait for.
-            syncManager.sync(onSettled = { syncScheduler.onJobFinished(success = true) })
+            val _ = syncManager.sync(onSettled = { syncScheduler.onJobFinished(success = true) })
             Result.success()
         } catch (e: CancellationException) {
             // Stopped from the notification, or by WorkManager when the network went away. Not worth
@@ -129,7 +129,7 @@ class SyncJob(private val context: Context, workerParams: WorkerParameters) :
 
         private val MIN_LIFECYCLE_INTERVAL_MS = TimeUnit.SECONDS.toMillis(30)
 
-        fun isRunning(context: Context): Boolean {
+        suspend fun isRunning(context: Context): Boolean {
             return context.workManager.isRunning(TAG_AUTO) || context.workManager.isRunning(TAG_MANUAL)
         }
 
@@ -204,6 +204,7 @@ class SyncJob(private val context: Context, workerParams: WorkerParameters) :
          * dropping them would silently lose whatever the user did while a round was already
          * running. A redundant round is cheap — it lists one folder and finds nothing to do.
          */
+        @IgnorableReturnValue
         fun startNow(
             context: Context,
             policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,

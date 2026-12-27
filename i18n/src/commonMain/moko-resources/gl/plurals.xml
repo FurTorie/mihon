@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="missing_ext_entries">
-        <item quantity="one">%d entrada na túa biblioteca</item>
-        <item quantity="other">%d entradas na túa biblioteca</item>
-    </plurals>
     <plurals name="num_categories">
         <item quantity="one">%d categoría</item>
         <item quantity="other">%d categorías</item>
@@ -79,5 +75,9 @@
     <plurals name="pref_pages">
         <item quantity="one">1 páxina</item>
         <item quantity="other">%1$s páxinas</item>
+    </plurals>
+    <plurals name="missing_ext_entries">
+        <item quantity="one">%d entrada na túa biblioteca</item>
+        <item quantity="other">%d entradas na túa biblioteca</item>
     </plurals>
 </resources>

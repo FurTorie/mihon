@@ -1,11 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="missing_ext_entries">
-        <item quantity="one">%d запись в вашей библиотеке</item>
-        <item quantity="few">%d записи в вашей библиотеке</item>
-        <item quantity="many">%d записей в вашей библиотеке</item>
-        <item quantity="other">%d записей в вашей библиотеке</item>
-    </plurals>
     <plurals name="lock_after_mins">
         <item quantity="one">После %1$s минуты</item>
         <item quantity="few">После %1$s минут</item>
@@ -110,9 +104,9 @@
     </plurals>
     <plurals name="upcoming_relative_time">
         <item quantity="one">Завтра</item>
-        <item quantity="few">В течении %1$d дней</item>
-        <item quantity="many">В течении %1$d дней</item>
-        <item quantity="other">В течении %1$d дней</item>
+        <item quantity="few">В течение %1$d дней</item>
+        <item quantity="many">В течение %1$d дней</item>
+        <item quantity="other">В течение %1$d дней</item>
     </plurals>
     <plurals name="pref_pages">
         <item quantity="one">1 страница</item>
@@ -143,5 +137,41 @@
         <item quantity="few">%1$d ошибки обновлений</item>
         <item quantity="many">%1$d ошибок обновлений</item>
         <item quantity="other">%1$d ошибок обновлений</item>
+    </plurals>
+    <plurals name="auto_scroll_interval">
+        <item quantity="one">%1$d секунда на экран</item>
+        <item quantity="few">%1$d секунды на экран</item>
+        <item quantity="many">%1$d секунд на экран</item>
+        <item quantity="other">%1$d seconds a screen</item>
+    </plurals>
+    <plurals name="auto_flip_interval">
+        <item quantity="one">%1$d секунда на страницу</item>
+        <item quantity="few">%1$d секунды на страницу</item>
+        <item quantity="many">%1$d секунд на страницу</item>
+        <item quantity="other">%1$d seconds a page</item>
+    </plurals>
+    <plurals name="cache_deleted">
+        <item quantity="one">Кэш очищен, %1$d файл удален</item>
+        <item quantity="few">Кэш очищен, %1$d файла удалено</item>
+        <item quantity="many">Кэш очищен, %1$d файлов удалено</item>
+        <item quantity="other">Cache cleared, %1$d files deleted</item>
+    </plurals>
+    <plurals name="notification_chapters_single_and_more">
+        <item quantity="one">Глава %1$s и ещё %2$d</item>
+        <item quantity="few">Главы %1$s и ещё %2$d</item>
+        <item quantity="many">Глав %1$s и ещё %2$d</item>
+        <item quantity="other">Chapter %1$s and %2$d more</item>
+    </plurals>
+    <plurals name="clear_database_source_item_count">
+        <item quantity="one">%1$d не-библиотечная серия в базе данных</item>
+        <item quantity="few">%1$d не-библиотечных серий в базе данных</item>
+        <item quantity="many">%1$d не-библиотечных серий в базе данных</item>
+        <item quantity="other">%1$d non-library entries in database</item>
+    </plurals>
+    <plurals name="missing_ext_entries">
+        <item quantity="one">%d запись в вашей библиотеке</item>
+        <item quantity="few">%d записи в вашей библиотеке</item>
+        <item quantity="many">%d записей в вашей библиотеке</item>
+        <item quantity="other">%d записей в вашей библиотеке</item>
     </plurals>
 </resources>

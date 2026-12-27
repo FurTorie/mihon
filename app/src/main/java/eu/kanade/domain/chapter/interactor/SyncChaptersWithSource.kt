@@ -11,8 +11,8 @@ import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.online.HttpSource
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import tachiyomi.data.chapter.ChapterSanitizer
 import tachiyomi.domain.chapter.interactor.ShouldUpdateDbChapter
@@ -27,6 +27,8 @@ import tachiyomi.source.local.isLocal
 import java.lang.Long.max
 import java.util.TreeSet
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
 
 @Inject
 class SyncChaptersWithSource(
@@ -37,6 +39,7 @@ class SyncChaptersWithSource(
     private val updateManga: UpdateManga,
     private val getExcludedScanlators: GetExcludedScanlators,
     private val libraryPreferences: LibraryPreferences,
+    private val timeZoneContext: TimeZoneContext,
 ) {
 
     /**
@@ -52,15 +55,15 @@ class SyncChaptersWithSource(
         manga: Manga,
         source: Source,
         manualFetch: Boolean = false,
-        fetchWindow: Pair<Long, Long> = Pair(0, 0),
+        fetchWindow: ClosedRange<LocalDate>? = null,
     ): List<Chapter> {
         if (rawSourceChapters.isEmpty() && !source.isLocal()) {
             throw NoChaptersException()
         }
 
-        val timeZone = TimeZone.currentSystemDefault()
-        val now = Clock.System.now().toLocalDateTime(timeZone)
-        val nowMillis = now.toInstant(timeZone).toEpochMilliseconds()
+        val timeZone = timeZoneContext.currentTimeZone()
+        val nowInstant = Clock.System.now()
+        val now = nowInstant.toLocalDateTime(timeZone)
 
         val sourceChapters = rawSourceChapters
             .distinctBy { it.url }
@@ -68,7 +71,11 @@ class SyncChaptersWithSource(
                 Chapter.create()
                     .copyFromSChapter(sChapter)
                     .copy(name = with(ChapterSanitizer) { sChapter.name.sanitize(manga.title) })
-                    .copy(mangaId = manga.id, sourceOrder = i.toLong())
+                    .copy(
+                        mangaId = manga.id,
+                        sourceOrder = i.toLong(),
+                        language = sChapter.language?.ifEmpty { null }?.lowercase() ?: manga.language,
+                    )
             }
 
         val dbChapters = chapterRepository.getChapterByMangaId(manga.id)
@@ -80,33 +87,41 @@ class SyncChaptersWithSource(
 
         // Used to not set upload date of older chapters
         // to a higher value than newer chapters
-        var maxSeenUploadDate = 0L
+        var maxSeenUploadDate: Instant? = null
 
-        for (sourceChapter in sourceChapters) {
-            var chapter = sourceChapter
-
-            // Update metadata from source if necessary.
-            if (source is HttpSource) {
+        // Update metadata from source if necessary.
+        val preparedChapters = if (source is HttpSource) {
+            val sManga = manga.toSManga()
+            sourceChapters.map { chapter ->
                 val sChapter = chapter.toSChapter()
                 @Suppress("DEPRECATION")
-                source.prepareNewChapter(sChapter, manga.toSManga())
-                chapter = chapter.copyFromSChapter(sChapter)
+                source.prepareNewChapter(sChapter, sManga)
+                chapter.copyFromSChapter(sChapter)
+            }
+        } else {
+            sourceChapters
+        }
+
+        // Recognize chapter numbers, from the whole list since names alone don't always tell.
+        val recognizedChapters = preparedChapters
+            .zip(ChapterRecognition.parseChapterNumbers(manga.title, preparedChapters)) { chapter, numbering ->
+                // Only "nan" is recognized; a null number or volume stays unnumbered
+                chapter.copy(
+                    volume = chapter.volume?.let { numbering.volume },
+                    number = chapter.number?.let { numbering.chapter },
+                )
             }
 
+        for (chapter in recognizedChapters) {
             if (!sourceUrls.add(chapter.url)) continue
-
-            // Recognize chapter number for the chapter.
-            val chapterNumber = ChapterRecognition.parseChapterNumber(manga.title, chapter.name, chapter.chapterNumber)
-            chapter = chapter.copy(chapterNumber = chapterNumber)
 
             val dbChapter = dbChaptersByUrl[chapter.url]
 
             if (dbChapter == null) {
-                val toAddChapter = if (chapter.dateUpload == 0L) {
-                    val altDateUpload = if (maxSeenUploadDate == 0L) nowMillis else maxSeenUploadDate
-                    chapter.copy(dateUpload = altDateUpload)
+                val toAddChapter = if (chapter.dateUpload == null) {
+                    chapter.copy(dateUpload = maxSeenUploadDate ?: nowInstant)
                 } else {
-                    maxSeenUploadDate = max(maxSeenUploadDate, sourceChapter.dateUpload)
+                    maxSeenUploadDate = listOfNotNull(maxSeenUploadDate, chapter.dateUpload).maxOrNull()
                     chapter
                 }
                 newChapters.add(toAddChapter)
@@ -129,10 +144,17 @@ class SyncChaptersWithSource(
                         ChapterRemoteUpdate(
                             id = dbChapter.id,
                             name = chapter.name,
-                            chapterNumber = chapter.chapterNumber,
-                            scanlator = chapter.scanlator,
+                            volume = chapter.volume,
+                            number = chapter.number,
+                            scanlators = chapter.scanlators,
+                            language = chapter.language,
+                            contentAccess = chapter.contentAccess,
+                            note = chapter.note,
+                            thumbnail = chapter.thumbnail,
+                            stats = chapter.stats,
+                            hasMusic = chapter.hasMusic,
                             sourceOrder = chapter.sourceOrder,
-                            dateUpload = chapter.dateUpload.takeIf { it != 0L },
+                            dateUpload = chapter.dateUpload,
                             memo = chapter.memo,
                         ),
                     )
@@ -142,9 +164,16 @@ class SyncChaptersWithSource(
 
         val removedChapters = dbChapters.filterNot { it.url in sourceUrls }
 
+        // The source no longer lists these, so their queued downloads could only fail
+        removedChapters.mapNotNull { downloadManager.getQueuedDownloadOrNull(it.id) }
+            .takeIf { it.isNotEmpty() }
+            ?.let { downloadManager.cancelQueuedDownloads(it) }
+
         // Return if there's nothing to add, delete, or update to avoid unnecessary db transactions.
         if (newChapters.isEmpty() && removedChapters.isEmpty() && updatedChapters.isEmpty()) {
-            if (manualFetch || manga.fetchInterval == 0 || manga.nextUpdate < fetchWindow.first) {
+            val isNextUpdateBeforeWindow = fetchWindow != null &&
+                manga.nextUpdate.let { it == null || it < fetchWindow.start }
+            if (manualFetch || manga.fetchInterval == 0 || isNextUpdateBeforeWindow) {
                 updateManga.awaitUpdateFetchInterval(
                     manga,
                     timeZone,
@@ -183,7 +212,7 @@ class SyncChaptersWithSource(
         // Sources MUST return the chapters from most to less recent, which is common.
         var itemCount = newChapters.size
         val toAdd = newChapters.map { toAddItem ->
-            var chapter = toAddItem.copy(dateFetch = nowMillis + itemCount--)
+            var chapter = toAddItem.copy(dateFetch = nowInstant + (itemCount--).milliseconds)
 
             if (chapter.chapterNumber in readChapterNumbers && markDuplicateAsRead) {
                 changedOrDuplicateReadUrls.add(chapter.url)
@@ -212,14 +241,21 @@ class SyncChaptersWithSource(
             added = toAdd,
             updated = updatedChapters,
         )
-        updateManga.awaitUpdateFetchInterval(manga, timeZone, now, fetchWindow)
+
+        val excludedScanlators = getExcludedScanlators.await(manga.id).toHashSet()
+        fun Chapter.isExcluded() = scanlators.isNotEmpty() && scanlators.all { it in excludedScanlators }
+
+        // A first fetch lists the back catalogue, and chapters coming back under a deleted number were out already
+        val foundRelease = dbChapters.isNotEmpty() &&
+            toAdd.any { chapter ->
+                !chapter.isExcluded() &&
+                    !(chapter.isRecognizedNumber && chapter.chapterNumber in deletedChapterNumbers)
+            }
 
         // Set this manga as updated since chapters were changed
         // Note that last_update actually represents last time the chapter list changed at all
-        updateManga.awaitUpdateLastUpdate(manga.id)
+        updateManga.awaitUpdateFetchIntervalAndLastUpdate(manga, timeZone, now, fetchWindow, foundRelease)
 
-        val excludedScanlators = getExcludedScanlators.await(manga.id).toHashSet()
-
-        return added.filterNot { it.url in changedOrDuplicateReadUrls || it.scanlator in excludedScanlators }
+        return added.filterNot { it.url in changedOrDuplicateReadUrls || it.isExcluded() }
     }
 }

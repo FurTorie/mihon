@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="missing_ext_entries">
-        <item quantity="one">%d oppføring i biblioteket ditt</item>
-        <item quantity="other">%d oppføringer i biblioteket ditt</item>
-    </plurals>
     <plurals name="lock_after_mins">
         <item quantity="one">Etter %1$s minutt</item>
         <item quantity="other">Etter %1$s minutter</item>
@@ -71,5 +67,9 @@
     <plurals name="num_repos">
         <item quantity="one">%d pakkebrønn</item>
         <item quantity="other">%d pakkebrønner</item>
+    </plurals>
+    <plurals name="missing_ext_entries">
+        <item quantity="one">%d oppføring i biblioteket ditt</item>
+        <item quantity="other">%d oppføringer i biblioteket ditt</item>
     </plurals>
 </resources>

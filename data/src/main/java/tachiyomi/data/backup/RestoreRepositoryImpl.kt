@@ -15,14 +15,15 @@ import tachiyomi.domain.backup.model.RestoredHistory
 import tachiyomi.domain.backup.model.RestoredManga
 import tachiyomi.domain.backup.repository.RestoreRepository
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.track.repository.TrackRepository
-import java.util.Date
 import kotlin.math.max
+import kotlin.time.Instant
 
 @Inject
 @SingleIn(AppScope::class)
@@ -34,20 +35,12 @@ class RestoreRepositoryImpl(
     private val trackRepository: TrackRepository,
 ) : RestoreRepository {
 
-    override suspend fun getMangaUrlsBySourceId(): Map<Long, Set<String>> {
-        return database.mangaQueries
-            .getAllMangaSourceAndUrl()
-            .awaitAsList()
-            .groupBy({ it.source_id }, { it.remote_url })
-            .mapValues { it.value.toSet() }
-    }
-
     override suspend fun restoreManga(entries: List<RestoredManga>, update: suspend (Manga) -> MangaUpdate) {
         database.transaction {
             entries.forEach { entry ->
                 // A cancelled restore stops between entries and rolls the whole batch back
                 currentCoroutineContext().ensureActive()
-                mangaRepository.update(update(restore(entry)))
+                val _ = mangaRepository.update(update(restore(entry)))
             }
         }
     }
@@ -74,7 +67,10 @@ class RestoreRepositoryImpl(
         val details = if (dbManga.initialized || !manga.initialized) dbManga else manga
         return dbManga.copy(
             favoriteAt = if (dbManga.favorite || manga.favorite) {
-                listOfNotNull(dbManga.favoriteAt, manga.favoriteAt).filter { it > 0 }.minOrNull() ?: 0L
+                listOfNotNull(dbManga.favoriteAt, manga.favoriteAt)
+                    .filter { it > Manga.UNKNOWN_FAVORITE_AT }
+                    .minOrNull()
+                    ?: Manga.UNKNOWN_FAVORITE_AT
             } else {
                 null
             },
@@ -85,10 +81,22 @@ class RestoreRepositoryImpl(
             genre = details.genre,
             status = details.status,
             thumbnailUrl = details.thumbnailUrl,
+            altTitles = details.altTitles,
+            banner = details.banner,
+            language = details.language,
+            contentRating = details.contentRating,
+            rating = details.rating,
+            preferredReadingMode = details.preferredReadingMode,
+            originalLanguage = details.originalLanguage,
+            externalLinks = details.externalLinks,
+            extraInfo = details.extraInfo,
+            trackers = details.trackers,
+            stats = details.stats,
             updateStrategy = details.updateStrategy,
             initialized = dbManga.initialized || manga.initialized,
             // Merge both backup and local data with local winning
             memo = JsonObject(manga.memo + dbManga.memo),
+            nextUpdate = dbManga.nextUpdate ?: manga.nextUpdate,
         )
     }
 
@@ -111,6 +119,17 @@ class RestoreRepositoryImpl(
             remoteUpdateStrategy = manga.updateStrategy,
             userNotes = manga.notes,
             remoteMemo = manga.memo,
+            remoteAltTitles = manga.altTitles,
+            remoteBanner = manga.banner,
+            remoteLanguage = manga.language,
+            remoteContentRating = manga.contentRating,
+            remoteRating = manga.rating,
+            remoteReadingMode = manga.preferredReadingMode?.code?.toLong(),
+            remoteOriginalLanguage = manga.originalLanguage,
+            remoteExternalLinks = manga.externalLinks,
+            remoteExtraInfo = manga.extraInfo,
+            remoteTrackers = manga.trackers,
+            remoteStats = manga.stats,
         )
         return manga
     }
@@ -128,7 +147,7 @@ class RestoreRepositoryImpl(
             remoteStatus = manga.status,
             remoteCover = manga.thumbnailUrl,
             stateChapterLastUpdate = manga.lastUpdate,
-            stateChapterNextUpdate = 0L,
+            stateChapterNextUpdate = null,
             stateChapterFetchInterval = 0L,
             stateInitialized = manga.initialized,
             userReaderFlags = manga.viewerFlags,
@@ -137,6 +156,17 @@ class RestoreRepositoryImpl(
             remoteUpdateStrategy = manga.updateStrategy,
             userNotes = manga.notes,
             remoteMemo = manga.memo,
+            remoteAltTitles = manga.altTitles,
+            remoteBanner = manga.banner,
+            remoteLanguage = manga.language,
+            remoteContentRating = manga.contentRating,
+            remoteRating = manga.rating,
+            remoteReadingMode = manga.preferredReadingMode?.code?.toLong(),
+            remoteOriginalLanguage = manga.originalLanguage,
+            remoteExternalLinks = manga.externalLinks,
+            remoteExtraInfo = manga.extraInfo,
+            remoteTrackers = manga.trackers,
+            remoteStats = manga.stats,
         )
             .awaitAsOne()
     }
@@ -188,11 +218,19 @@ class RestoreRepositoryImpl(
                 mangaId = chapter.mangaId,
                 remoteUrl = chapter.url,
                 remoteName = chapter.name,
-                remoteScanlator = chapter.scanlator,
+                remoteScanlators = chapter.scanlators,
+                remoteVolume = chapter.volume,
+                remoteNumber = chapter.number,
+                remoteLanguage = chapter.language,
+                remoteContentAccess = chapter.contentAccess.code.toLong(),
+                remoteUnlockAt = (chapter.contentAccess as? ContentAccess.Scheduled)?.unlockAt,
+                remoteNote = chapter.note,
+                remoteThumbnail = chapter.thumbnail,
+                remoteStats = chapter.stats,
+                remoteHasMusic = chapter.hasMusic,
                 userRead = chapter.read,
                 userBookmark = chapter.bookmark,
                 userLastPageRead = chapter.lastPageRead,
-                remoteChapterNumber = chapter.chapterNumber,
                 remoteOrder = chapter.sourceOrder,
                 stateDateFetch = chapter.dateFetch,
                 remoteDateUpload = chapter.dateUpload,
@@ -212,7 +250,7 @@ class RestoreRepositoryImpl(
     }
 
     private fun Chapter.forComparison() =
-        this.copy(id = 0L, mangaId = 0L, dateFetch = 0L, dateUpload = 0L)
+        this.copy(id = 0L, mangaId = 0L, dateFetch = Instant.DISTANT_PAST, dateUpload = null)
 
     private suspend fun restoreHistory(manga: Manga, restoredHistory: List<RestoredHistory>) {
         if (restoredHistory.isEmpty()) return
@@ -229,17 +267,16 @@ class RestoreRepositoryImpl(
             // each copy; they are one chapter now, read as late as any copy and for as long as all
             .groupBy { chapterIdsByUrl.getValue(it.chapterUrl) }
             .map { (chapterId, copies) ->
-                val readAt = copies.maxOf { it.readAt?.time ?: 0L }
+                val readAt = copies.mapNotNull { it.readAt }.maxOrNull()
                 val readDuration = copies.sumOf { it.readDuration }
                 val dbHistory = dbHistoryByChapterId[chapterId]
                     // New history entry
-                    ?: return@map Triple(chapterId, Date(readAt), readDuration)
+                    ?: return@map Triple(chapterId, readAt, readDuration)
 
-                // Update history entry. 0 is kept rather than written as NULL, since it marks history
-                // the user removed.
+                // Update history entry
                 Triple(
                     chapterId,
-                    Date(max(readAt, dbHistory.read_at?.time ?: 0L)),
+                    listOfNotNull(readAt, dbHistory.read_at).maxOrNull(),
                     max(readDuration, dbHistory.read_duration) - dbHistory.read_duration,
                 )
             }

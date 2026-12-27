@@ -11,8 +11,11 @@ import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.dataOrElse
+import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import eu.kanade.tachiyomi.network.parseAs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.json.Json
 import mihon.graphql.kitsu.KitsuAddLibMangaMutation
 import mihon.graphql.kitsu.KitsuDeleteLibEntryMutation
@@ -22,24 +25,26 @@ import mihon.graphql.kitsu.KitsuGetMangaDetailsByIdQuery
 import mihon.graphql.kitsu.KitsuGetMangaDetailsBySlugQuery
 import mihon.graphql.kitsu.KitsuSearchMangaByTitleQuery
 import mihon.graphql.kitsu.KitsuUpdateLibMangaMutation
+import mihon.graphql.kitsu.type.MangaSubtypeEnum
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody
-import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
-import uy.kohesive.injekt.injectLazy
-import kotlin.time.Instant
+import kotlin.time.Duration.Companion.seconds
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class KitsuApi(
     private val trackerId: Long,
     private val client: OkHttpClient,
     interceptor: KitsuInterceptor,
+    private val json: Json,
+    private val timeZoneContext: TimeZoneContext,
 ) {
 
-    private val json: Json by injectLazy()
-
-    private val authClient = client.newBuilder().addInterceptor(interceptor).build()
+    private val authClient = client.newBuilder()
+        .addInterceptor(interceptor)
+        .rateLimit(permits = 8, period = 15.seconds)
+        .build()
 
     private val graphQlClient by lazy {
         ApolloClient.Builder()
@@ -78,6 +83,7 @@ class KitsuApi(
     suspend fun updateLibManga(track: Track): Track {
         val libraryId = track.library_id
         requireNotNull(libraryId) { "Kitsu cannot update track with null library_id" }
+        val timeZone = timeZoneContext.currentTimeZone()
 
         return graphQlClient
             .mutation(
@@ -87,16 +93,8 @@ class KitsuApi(
                     progress = track.last_chapter_read.toInt(),
                     private = track.private,
                     rating = Optional.present(track.score.toInt().takeIf { it > 0 }),
-                    startedAt = Optional.present(
-                        track.started_reading_date
-                            .takeIf { it > 0 }
-                            ?.let { Instant.fromEpochMilliseconds(it) },
-                    ),
-                    finishedAt = Optional.present(
-                        track.finished_reading_date
-                            .takeIf { it > 0 }
-                            ?.let { Instant.fromEpochMilliseconds(it) },
-                    ),
+                    startedAt = Optional.present(track.started_reading_date?.toInstant(timeZone)),
+                    finishedAt = Optional.present(track.finished_reading_date?.toInstant(timeZone)),
                 ),
             )
             .execute()
@@ -159,6 +157,7 @@ class KitsuApi(
                 default = { emptyList() },
             ) {
                 it.searchMangaByTitle.nodes
+                    ?.filterNot { node -> node?.mangaFragment?.subtype == MangaSubtypeEnum.NOVEL }
                     ?.mapNotNull { node -> node?.toTrackSearch(trackerId) }
             }
             ?: emptyList()
@@ -181,7 +180,7 @@ class KitsuApi(
     }
 
     suspend fun login(username: String, password: String): KitsuOAuth {
-        return withIOContext {
+        return withContext(Dispatchers.IO) {
             val formBody: RequestBody = FormBody.Builder()
                 .add("username", username)
                 .add("password", password)

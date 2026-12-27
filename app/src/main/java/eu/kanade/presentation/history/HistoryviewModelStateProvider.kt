@@ -2,16 +2,14 @@ package eu.kanade.presentation.history
 
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import eu.kanade.tachiyomi.ui.history.HistoryViewModel
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.manga.model.MangaCover
-import java.util.Date
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
-import kotlin.time.toJavaInstant
 
 class HistoryviewModelStateProvider : PreviewParameterProvider<HistoryViewModel.State> {
 
@@ -75,11 +73,13 @@ class HistoryviewModelStateProvider : PreviewParameterProvider<HistoryViewModel.
     private object HistoryUiModelExamples {
         val headerToday = header()
         val headerTomorrow =
-            HistoryUiModel.Header(Clock.System.now().plus(1.days).toLocalDateTime(TimeZone.currentSystemDefault()).date)
+            HistoryUiModel.Header(
+                Clock.System.now().plus(1.days).toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date,
+            )
 
         fun header(instantBuilder: (Instant) -> Instant = { it }) =
             HistoryUiModel.Header(
-                instantBuilder(Clock.System.now()).toLocalDateTime(TimeZone.currentSystemDefault()).date,
+                instantBuilder(Clock.System.now()).toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date,
             )
 
         fun items() = sequence {
@@ -99,14 +99,14 @@ class HistoryviewModelStateProvider : PreviewParameterProvider<HistoryViewModel.
                         mangaId = Random.nextLong(),
                         title = "Test Title",
                         chapterNumber = Random.nextDouble(),
-                        readAt = Date.from(Clock.System.now().toJavaInstant()),
+                        readAt = Clock.System.now(),
                         readDuration = Random.nextLong(),
                         coverData = MangaCover(
                             mangaId = Random.nextLong(),
                             sourceId = Random.nextLong(),
                             isMangaFavorite = Random.nextBoolean(),
                             url = "https://example.com/cover.png",
-                            lastModified = Random.nextLong(),
+                            lastModified = Instant.fromEpochMilliseconds(Random.nextLong()),
                         ),
                     ),
                 ),

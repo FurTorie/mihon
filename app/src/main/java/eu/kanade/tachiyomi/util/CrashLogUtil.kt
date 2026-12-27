@@ -11,13 +11,13 @@ import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
+import eu.kanade.tachiyomi.util.system.startActivityOrToast
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.offsetAt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
-import tachiyomi.core.common.util.lang.withNonCancellableContext
-import tachiyomi.core.common.util.lang.withUIContext
 import kotlin.time.Clock
 
 @Inject
@@ -26,9 +26,11 @@ class CrashLogUtil(
     private val extensionManager: ExtensionManager,
     private val preferences: BasePreferences,
     private val networkPreferences: NetworkPreferences,
+    private val timeZoneContext: TimeZoneContext,
 ) {
 
-    suspend fun dumpLogs(exception: Throwable? = null) = withNonCancellableContext {
+    @IgnorableReturnValue
+    suspend fun dumpLogs(exception: Throwable? = null) = withContext(Dispatchers.IO) {
         try {
             val file = context.createFileInCacheDir("mihon_crash_logs.txt")
 
@@ -40,19 +42,20 @@ class CrashLogUtil(
             Runtime.getRuntime().exec("logcat *:$logPriority -d -v year -v zone -f ${file.absolutePath}").waitFor()
 
             val uri = file.getUriCompat(context)
-            context.startActivity(uri.toShareIntent(context, "text/plain"))
+            withContext(Dispatchers.Main) { context.startActivityOrToast(uri.toShareIntent(context, "text/plain")) }
         } catch (_: Throwable) {
-            withUIContext { context.toast("Failed to get logs") }
+            withContext(Dispatchers.Main) { context.toast("Failed to get logs") }
         }
     }
 
     fun getDebugInfo(): String {
         val now = Clock.System.now()
-        val tz = TimeZone.currentSystemDefault()
+        val tz = timeZoneContext.currentTimeZone()
         return """
             App ID: ${BuildConfig.APPLICATION_ID}
             App version: ${BuildConfig.VERSION_NAME} (${BuildConfig.COMMIT_SHA}, ${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TIME})
             Installation ID: ${preferences.installationId.get()}
+            Skipped app update: ${preferences.skippedAppUpdate.get().ifEmpty { "None" }}
             Android version: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}; build ${Build.DISPLAY})
             Device brand: ${Build.BRAND}
             Device manufacturer: ${Build.MANUFACTURER}

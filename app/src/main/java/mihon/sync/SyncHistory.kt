@@ -126,7 +126,7 @@ class SyncHistory(
 
         return try {
             val fileId = resolveHistoryFileId(rootId) ?: return true
-            driveApi.update(fileId, ByteArray(0), GoogleDriveApi.TEXT_MIME)
+            val _ = driveApi.update(fileId, ByteArray(0), GoogleDriveApi.TEXT_MIME)
             true
         } catch (e: Exception) {
             logcat(LogPriority.WARN, e) { "Could not clear the sync history" }

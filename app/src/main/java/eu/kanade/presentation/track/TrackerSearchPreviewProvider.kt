@@ -5,13 +5,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.tooling.preview.datasource.LoremIpsum
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import eu.kanade.tachiyomi.util.lang.toLocalDate
+import kotlinx.datetime.TimeZoneContext
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
-import kotlin.time.toJavaInstant
 
 internal class TrackerSearchPreviewProvider : PreviewParameterProvider<@Composable () -> Unit> {
     private val fullPageWithSecondSelected = @Composable {
@@ -77,8 +75,6 @@ internal class TrackerSearchPreviewProvider : PreviewParameterProvider<@Composab
         }
     }
 
-    private val formatter: SimpleDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-
     private fun randTrackSearch() = TrackSearch().let {
         it.id = Random.nextLong()
         it.manga_id = Random.nextLong()
@@ -90,11 +86,14 @@ internal class TrackerSearchPreviewProvider : PreviewParameterProvider<@Composab
         it.total_chapters = (100L..1000L).random()
         it.score = (0..10).random().toDouble()
         it.status = Random.nextLong()
-        it.started_reading_date = 0L
-        it.finished_reading_date = 0L
+        it.started_reading_date = null
+        it.finished_reading_date = null
         it.tracking_url = "https://example.com/tracker-example"
         it.cover_url = "https://example.com/cover.png"
-        it.start_date = formatter.format(Date.from(Clock.System.now().minus((1L..365).random().days).toJavaInstant()))
+        it.start_date = Clock.System.now()
+            .minus((1L..365).random().days)
+            .toLocalDate(TimeZoneContext.System.currentTimeZone())
+            .toString()
         it.summary = lorem((0..40).random()).joinToString()
         it.publishing_status = if (Random.nextBoolean()) "Finished" else ""
         it.publishing_type = if (Random.nextBoolean()) "Oneshot" else ""

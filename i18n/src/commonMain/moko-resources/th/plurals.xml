@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="missing_ext_entries">
-        <item quantity="other">%d รายการในคลังหนังสือของคุณ</item>
-    </plurals>
     <plurals name="num_categories">
         <item quantity="other">หมวดหมู่ %d</item>
     </plurals>
@@ -53,5 +50,8 @@
     </plurals>
     <plurals name="num_repos">
         <item quantity="other">%d รีโพ</item>
+    </plurals>
+    <plurals name="missing_ext_entries">
+        <item quantity="other">%d รายการในคลังหนังสือของคุณ</item>
     </plurals>
 </resources>

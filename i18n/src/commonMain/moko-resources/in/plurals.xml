@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="missing_ext_entries">
-        <item quantity="other">%d entri di perpustakaanmu</item>
-    </plurals>
     <plurals name="lock_after_mins">
         <item quantity="other">Setelah %1$s menit</item>
     </plurals>
@@ -71,5 +68,8 @@
     </plurals>
     <plurals name="notification_update_error">
         <item quantity="other">%1$d update gagal</item>
+    </plurals>
+    <plurals name="missing_ext_entries">
+        <item quantity="other">%d entri di perpustakaanmu</item>
     </plurals>
 </resources>

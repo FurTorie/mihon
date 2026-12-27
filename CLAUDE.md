@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+@AGENTS.md
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project
@@ -73,7 +75,7 @@ The configuration cache and isolated projects are on: a build script must not re
 
 ### ViewModels
 
-`androidx.lifecycle.ViewModel` (not Voyager `ScreenModel` — those are nearly gone). Declare:
+`androidx.lifecycle.ViewModel` (Voyager and its `ScreenModel` are gone). Declare:
 
 ```kotlin
 @Inject
@@ -86,15 +88,15 @@ and obtain it in Compose with `metroViewModel<HistoryViewModel>()`. For runtime 
 
 ## UI
 
-Jetpack Compose + Material 3, navigation by **Voyager**. Compose opt-ins are set once globally in `app/build.gradle.kts` `freeCompilerArgs` — don't add file-level `@OptIn` for those.
+Jetpack Compose + Material 3, navigation by **Navigation 3**. Compose opt-ins are set once globally in `app/build.gradle.kts` `freeCompilerArgs` — don't add file-level `@OptIn` for those.
 
 Legacy features split a feature across two packages:
-- `eu/kanade/tachiyomi/ui/<feature>/` — the Voyager `Screen`/`Tab` and the ViewModel.
+- `eu/kanade/tachiyomi/ui/<feature>/` — the screen composable and the ViewModel.
 - `eu/kanade/presentation/<feature>/` — the stateless composables.
 
 New features are self-contained under `mihon/feature/<feature>/`. Prefer that.
 
-`Screen` and `Tab` base types are in `eu/kanade/presentation/util/Navigator.kt`; `Tab.onReselect` handles re-tapping the active bottom-nav tab.
+A screen is a `NavKey` route in `:core:navigation` (`AppRoutes.kt`), mapped to its composable in `mihon/core/navigation/AppNavGraph.kt` and opened with `LocalNavigator.current.push(...)`. Settings screens are `@Serializable data object`s implementing `SearchableSettings`, and are their own route.
 
 ## Database (SQLDelight)
 

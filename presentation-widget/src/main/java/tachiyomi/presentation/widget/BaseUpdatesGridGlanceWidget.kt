@@ -22,7 +22,6 @@ import androidx.glance.layout.padding
 import androidx.glance.unit.ColorProvider
 import coil3.annotation.ExperimentalCoilApi
 import coil3.asDrawable
-import coil3.executeBlocking
 import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
@@ -34,13 +33,15 @@ import dev.zacsweers.metro.HasMemberInjections
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.util.system.dpToPx
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.minus
 import mihon.core.metro.metroGraph
 import mihon.presentation.widget.di.PresentationWidgetGraph
-import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.updates.interactor.GetUpdates
 import tachiyomi.domain.updates.model.UpdatesWithRelations
@@ -59,6 +60,8 @@ abstract class BaseUpdatesGridGlanceWidget : GlanceAppWidget() {
     @Inject private lateinit var getUpdates: GetUpdates
 
     @Inject private lateinit var preferences: SecurityPreferences
+
+    @Inject private lateinit var timeZoneContext: TimeZoneContext
 
     override val sizeMode = SizeMode.Exact
 
@@ -96,7 +99,7 @@ abstract class BaseUpdatesGridGlanceWidget : GlanceAppWidget() {
 
             val flow = remember {
                 getUpdates
-                    .subscribe(false, DateLimit.toEpochMilliseconds())
+                    .subscribe(false, dateLimit(timeZoneContext.currentTimeZone()))
                     .map { rawData ->
                         rawData.prepareData(context, rowCount, columnCount)
                     }
@@ -122,7 +125,7 @@ abstract class BaseUpdatesGridGlanceWidget : GlanceAppWidget() {
         val widthPx = CoverWidth.value.toInt().dpToPx
         val heightPx = CoverHeight.value.toInt().dpToPx
         val roundPx = context.resources.getDimension(R.dimen.appwidget_inner_radius)
-        return withIOContext {
+        return withContext(Dispatchers.Default) {
             this@prepareData
                 .distinctBy { it.mangaId }
                 .take(rowCount * columnCount)
@@ -149,7 +152,7 @@ abstract class BaseUpdatesGridGlanceWidget : GlanceAppWidget() {
                             }
                         }
                         .build()
-                    val bitmap = context.imageLoader.executeBlocking(request)
+                    val bitmap = context.imageLoader.execute(request)
                         .image
                         ?.asDrawable(context.resources)
                         ?.toBitmap()
@@ -159,7 +162,8 @@ abstract class BaseUpdatesGridGlanceWidget : GlanceAppWidget() {
     }
 
     companion object {
-        val DateLimit: Instant
-            get() = Clock.System.now().minus(3, DateTimeUnit.MONTH, TimeZone.currentSystemDefault())
+        fun dateLimit(timeZone: TimeZone): Instant {
+            return Clock.System.now().minus(3, DateTimeUnit.MONTH, timeZone)
+        }
     }
 }

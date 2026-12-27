@@ -18,6 +18,9 @@ import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -27,17 +30,17 @@ import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import tachiyomi.core.common.util.lang.withIOContext
-import uy.kohesive.injekt.injectLazy
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class HikkaApi(
     private val trackerId: Long,
     private val client: OkHttpClient,
     interceptor: HikkaInterceptor,
+    private val json: Json,
+    private val timeZoneContext: TimeZoneContext,
 ) {
     suspend fun getCurrentUser(): HKUser {
-        return withIOContext {
+        return withContext(Dispatchers.IO) {
             val request = Request.Builder()
                 .url("${BASE_API_URL}/user/me")
                 .get()
@@ -51,7 +54,7 @@ class HikkaApi(
     }
 
     suspend fun accessToken(reference: String): HKOAuth {
-        return withIOContext {
+        return withContext(Dispatchers.IO) {
             with(json) {
                 client.newCall(authTokenCreate(reference))
                     .awaitSuccess()
@@ -61,7 +64,7 @@ class HikkaApi(
     }
 
     suspend fun searchManga(query: String): List<TrackSearch> {
-        return withIOContext {
+        return withContext(Dispatchers.IO) {
             val url = "$BASE_API_URL/manga".toUri().buildUpon()
                 .appendQueryParameter("page", "1")
                 .appendQueryParameter("size", "50")
@@ -101,7 +104,7 @@ class HikkaApi(
     }
 
     suspend fun getMangaDetails(slug: String): TrackSearch? {
-        return withIOContext {
+        return withContext(Dispatchers.IO) {
             val url = "$BASE_API_URL/manga/$slug"
 
             with(json) {
@@ -120,7 +123,7 @@ class HikkaApi(
     }
 
     suspend fun getRead(track: Track): HKRead? {
-        return withIOContext {
+        return withContext(Dispatchers.IO) {
             val slug = track.tracking_url.split("/")[4]
             val url = "$BASE_API_URL/read/manga/$slug".toUri().buildUpon().build()
             with(json) {
@@ -140,7 +143,7 @@ class HikkaApi(
     }
 
     suspend fun getManga(track: Track): TrackSearch {
-        return withIOContext {
+        return withContext(Dispatchers.IO) {
             val slug = track.tracking_url.split("/")[4]
             val url = "$BASE_API_URL/manga/$slug".toUri().buildUpon()
                 .build()
@@ -155,19 +158,19 @@ class HikkaApi(
     }
 
     suspend fun deleteUserManga(track: DomainTrack) {
-        return withIOContext {
+        return withContext(Dispatchers.IO) {
             val slug = track.remoteUrl.split("/")[4]
 
             val url = "$BASE_API_URL/read/manga/$slug".toUri().buildUpon()
                 .build()
 
             authClient.newCall(DELETE(url.toString()))
-                .awaitSuccess()
+                .awaitSuccess().close()
         }
     }
 
     suspend fun addUserManga(track: Track): Track {
-        return withIOContext {
+        return withContext(Dispatchers.IO) {
             val slug = track.tracking_url.split("/")[4]
 
             val url = "$BASE_API_URL/read/manga/$slug".toUri().buildUpon()
@@ -178,6 +181,7 @@ class HikkaApi(
                 rereads = 1
             }
 
+            val timeZone = timeZoneContext.currentTimeZone()
             val payload = buildJsonObject {
                 put("note", "")
                 put("chapters", track.last_chapter_read.toInt())
@@ -185,8 +189,8 @@ class HikkaApi(
                 put("rereads", rereads)
                 put("score", track.score.toInt())
                 put("status", track.toApiStatus())
-                put("start_date", if (track.started_reading_date > 0L) track.started_reading_date / 1000 else null)
-                put("end_date", if (track.finished_reading_date > 0L) track.finished_reading_date / 1000 else null)
+                put("start_date", track.started_reading_date?.toInstant(timeZone)?.epochSeconds)
+                put("end_date", track.finished_reading_date?.toInstant(timeZone)?.epochSeconds)
             }
 
             with(json) {
@@ -200,7 +204,6 @@ class HikkaApi(
 
     suspend fun updateUserManga(track: Track): Track = addUserManga(track)
 
-    private val json: Json by injectLazy()
     private val authClient = client.newBuilder().addInterceptor(interceptor).build()
 
     companion object {

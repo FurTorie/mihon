@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="missing_ext_entries">
-        <item quantity="one">%d bejegyzés a könyvtáradban</item>
-        <item quantity="other">%d bejegyzés a könyvtáradban</item>
-    </plurals>
     <plurals name="update_check_notification_ext_updates">
         <item quantity="one">Egy új bővítményfrissítés érhető el</item>
         <item quantity="other">%d bővítményfrissítés érhető el</item>
@@ -79,5 +75,9 @@
     <plurals name="pref_pages">
         <item quantity="one">1 oldal</item>
         <item quantity="other">%1$s oldal</item>
+    </plurals>
+    <plurals name="missing_ext_entries">
+        <item quantity="one">%d bejegyzés a könyvtáradban</item>
+        <item quantity="other">%d bejegyzés a könyvtáradban</item>
     </plurals>
 </resources>

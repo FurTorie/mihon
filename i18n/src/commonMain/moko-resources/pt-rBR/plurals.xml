@@ -1,10 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="missing_ext_entries">
-        <item quantity="one">%d item na sua biblioteca</item>
-        <item quantity="many">%d itens na sua biblioteca</item>
-        <item quantity="other">%d itens na sua biblioteca</item>
-    </plurals>
     <plurals name="lock_after_mins">
         <item quantity="one">Após %1$s minuto</item>
         <item quantity="many">Após %1$s minutos</item>
@@ -81,7 +76,7 @@
         <item quantity="other">Faltando %1$s capítulos</item>
     </plurals>
     <plurals name="day">
-        <item quantity="one">%d dia(s)</item>
+        <item quantity="one">%d dia</item>
         <item quantity="many">%d dias</item>
         <item quantity="other">%d dias</item>
     </plurals>
@@ -119,5 +114,10 @@
         <item quantity="one">%1$d atualização falhou</item>
         <item quantity="many">%1$d atualizações falharam</item>
         <item quantity="other">%1$d atualizações falharam</item>
+    </plurals>
+    <plurals name="missing_ext_entries">
+        <item quantity="one">%d item na sua biblioteca</item>
+        <item quantity="many">%d itens na sua biblioteca</item>
+        <item quantity="other">%d itens na sua biblioteca</item>
     </plurals>
 </resources>
